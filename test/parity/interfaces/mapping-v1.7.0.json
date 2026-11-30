@@ -174459,7 +174459,7 @@
         "shape": "complete"
       },
       "production": [
-        "call:coding/session.go#Session.projectedContextUsage"
+        "call:coding/session.go#Session.projectedContextUsageDetail"
       ],
       "evidence": [
         "test:coding/session_stats_upstream_test.go#TestUpstreamAgentSessionStatsContext",
@@ -196691,7 +196691,8 @@
         "call:internal/codingagent/status_line.go#FooterComponent.SetAutoCompactEnabled"
       ],
       "evidence": [
-        "test:internal/codingagent/footer_component_oracle_test.go#TestFooterComponentMatchesPi"
+        "test:internal/codingagent/footer_component_oracle_test.go#TestFooterComponentMatchesPi",
+        "test:internal/codingagent/footer_prompt_tokens_test.go#TestFooterNodePopulatesPromptTokensAndAutoCompactThreshold"
       ]
     },
     {
@@ -196711,7 +196712,8 @@
         "call:internal/codingagent/status_line.go#FooterComponent.SetAutoCompactEnabled"
       ],
       "evidence": [
-        "test:internal/codingagent/footer_component_oracle_test.go#TestFooterComponentMatchesPi"
+        "test:internal/codingagent/footer_component_oracle_test.go#TestFooterComponentMatchesPi",
+        "test:internal/codingagent/footer_prompt_tokens_test.go#TestFooterNodePopulatesPromptTokensAndAutoCompactThreshold"
       ]
     },
     {
@@ -285746,14 +285748,15 @@
       ],
       "layers": {
         "behavior": "complete",
-        "production": "public-api-tested",
+        "production": "complete",
         "shape": "complete"
       },
       "production": [
-        "public-api:mcp/types.go#Resource.Description"
+        "call:coding/mcpext/resources_client.go#convertMcpResource"
       ],
       "evidence": [
-        "test:mcp/meta_title_test.go#TestClientDecodesEveryListedMemberAndServerCapability"
+        "test:mcp/meta_title_test.go#TestClientDecodesEveryListedMemberAndServerCapability",
+        "test:mcp/wire_types_test.go#TestResourceResultsKeepEveryOptionalMember"
       ]
     },
     {
@@ -285806,14 +285809,15 @@
       ],
       "layers": {
         "behavior": "complete",
-        "production": "public-api-tested",
+        "production": "complete",
         "shape": "complete"
       },
       "production": [
-        "public-api:mcp/types.go#Resource.Size"
+        "call:coding/mcpext/resources_client.go#convertMcpResource"
       ],
       "evidence": [
-        "test:mcp/meta_title_test.go#TestClientDecodesEveryListedMemberAndServerCapability"
+        "test:mcp/meta_title_test.go#TestClientDecodesEveryListedMemberAndServerCapability",
+        "test:mcp/wire_types_test.go#TestResourceResultsKeepEveryOptionalMember"
       ]
     },
     {
@@ -285826,14 +285830,15 @@
       ],
       "layers": {
         "behavior": "complete",
-        "production": "public-api-tested",
+        "production": "complete",
         "shape": "complete"
       },
       "production": [
-        "public-api:mcp/types.go#Resource.Title"
+        "call:coding/mcpext/resources_client.go#convertMcpResource"
       ],
       "evidence": [
-        "test:mcp/meta_title_test.go#TestClientDecodesEveryListedMemberAndServerCapability"
+        "test:mcp/meta_title_test.go#TestClientDecodesEveryListedMemberAndServerCapability",
+        "test:mcp/wire_types_test.go#TestResourceResultsKeepEveryOptionalMember"
       ]
     },
     {
@@ -286138,14 +286143,16 @@
       ],
       "layers": {
         "behavior": "complete",
-        "production": "public-api-tested",
+        "production": "complete",
         "shape": "complete"
       },
       "production": [
-        "public-api:mcp/types.go#ResourceTemplate.Description"
+        "call:coding/mcpext/resources_client.go#convertMcpResourceTemplate"
       ],
       "evidence": [
-        "test:mcp/meta_title_test.go#TestClientDecodesEveryListedMemberAndServerCapability"
+        "test:mcp/meta_title_test.go#TestClientDecodesEveryListedMemberAndServerCapability",
+        "test:mcp/resource_template_test.go#TestResourceTemplateReadsAndWritesEveryDeclaredMember",
+        "test:mcp/wire_types_test.go#TestResourceResultsKeepEveryOptionalMember"
       ]
     },
     {
@@ -286200,14 +286207,16 @@
       ],
       "layers": {
         "behavior": "complete",
-        "production": "public-api-tested",
+        "production": "complete",
         "shape": "complete"
       },
       "production": [
-        "public-api:mcp/types.go#ResourceTemplate.Title"
+        "call:coding/mcpext/resources_client.go#convertMcpResourceTemplate"
       ],
       "evidence": [
-        "test:mcp/meta_title_test.go#TestClientDecodesEveryListedMemberAndServerCapability"
+        "test:mcp/meta_title_test.go#TestClientDecodesEveryListedMemberAndServerCapability",
+        "test:mcp/resource_template_test.go#TestResourceTemplateReadsAndWritesEveryDeclaredMember",
+        "test:mcp/wire_types_test.go#TestResourceResultsKeepEveryOptionalMember"
       ]
     },
     {
@@ -289060,6 +289069,7 @@
         "call:mcp/oauth/discovery.go#DiscoverAuthorizationServerMetadata"
       ],
       "evidence": [
+        "test:mcp/oauth/entra_test.go#TestDiscoverAuthorizationServerMetadataEntraMultiTenant",
         "test:mcp/oauth/oauth_test.go#TestMCPOAuthRejectsAuthorizationMetadataWhoseIssuerDoesNotMatchDiscovery",
         "test:mcp/oauth/oauth_test.go#TestMCPOAuthRejectsNonHTTPAuthorizationEndpointsWhichThePlatformURLHandlerWouldLaunch"
       ],
@@ -289082,6 +289092,7 @@
         "call:mcp/oauth/discovery.go#DiscoverAuthorizationServerMetadata"
       ],
       "evidence": [
+        "test:mcp/oauth/entra_test.go#TestDiscoverAuthorizationServerMetadataEntraMultiTenant",
         "test:mcp/oauth/oauth_test.go#TestMCPOAuthRejectsAuthorizationMetadataWhoseIssuerDoesNotMatchDiscovery",
         "test:mcp/oauth/oauth_test.go#TestMCPOAuthRejectsNonHTTPAuthorizationEndpointsWhichThePlatformURLHandlerWouldLaunch"
       ],
@@ -293837,7 +293848,7 @@
       "id": "pkg:mcp/oauth#OAuthFlowOptions::property:fetch",
       "disposition": "ported",
       "upstreamShapeHash": "sha256:7d11982d2d4b1940c81c44baeb4965e1e7ab43988fa053bed17850db7d4144ea",
-      "rationale": "Derived by the interface gap detector: OAuthFlowOptions::property:fetch is Go mcp/oauth/flow.go#OAuthFlowOptions.Fetch (name rule N1), every shape rule holds, and it is exercised by a function reachable from cmd/pig. The row is re-derived on every run of make interface-gaps-update.",
+      "rationale": "Derived by the interface gap detector: OAuthFlowOptions::property:fetch is Go mcp/oauth/flow.go#OAuthFlowOptions.Fetch (name rule N1), every shape rule holds, and it is exercised by an asserting Go test. The row is re-derived on every run of make interface-gaps-update.",
       "pigTargets": [
         "mcp/oauth/flow.go#OAuthFlowOptions.Fetch"
       ],
@@ -293850,7 +293861,7 @@
         "call:mcp/oauth/auth_provider.go#RefreshStoredTokens"
       ],
       "evidence": [
-        "reach:mcp/oauth/auth_provider.go#RefreshStoredTokens"
+        "test:mcp/oauth/entra_test.go#TestRFC9207CallbackIssuerMatchesEntraTemplate"
       ]
     },
     {
