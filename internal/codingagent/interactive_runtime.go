@@ -7,11 +7,11 @@ import (
 	"errors"
 	"time"
 
-	"github.com/MichaelKinsy/PiG/ai"
-	"github.com/MichaelKinsy/PiG/coding/extension"
-	"github.com/MichaelKinsy/PiG/coding/extension/host/inproc"
-	"github.com/MichaelKinsy/PiG/coding/extension/host/subprocess"
-	"github.com/MichaelKinsy/PiG/tui"
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
+	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
+	"github.com/Pi-in-Go/PiG/tui"
 )
 
 // InteractiveForkResult is the outcome of a runtime fork. SelectedText is absent when the fork is at an entry, and for a cancelled fork.
@@ -66,6 +66,7 @@ type InteractiveReplacement struct {
 	BundledThemes           []tui.BundledTheme
 	KeybindingDefaults      map[string][]KeyID
 	SkillPaths              []string
+	LoadSkills              func(paths []string) ([]*SkillDef, []extension.ResourceDiagnostic, error)
 	Skills                  []*SkillDef
 	SkillDiagnostics        []extension.ResourceDiagnostic
 	ContextFiles            []ContextFile
@@ -247,6 +248,7 @@ func (m *InteractiveMode) applyReplacement(session InteractiveSessionHandle, r I
 	m.opts.BundledThemes = r.BundledThemes
 	m.opts.KeybindingDefaults = r.KeybindingDefaults
 	m.opts.SkillPaths = r.SkillPaths
+	m.opts.LoadSkills = r.LoadSkills
 	m.opts.Skills = r.Skills
 	m.opts.SkillDiagnostics = r.SkillDiagnostics
 	m.opts.ContextFiles = r.ContextFiles

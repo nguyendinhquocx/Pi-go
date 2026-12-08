@@ -16,21 +16,21 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/MichaelKinsy/PiG/internal/lazyregexp"
+	"github.com/Pi-in-Go/PiG/internal/lazyregexp"
 
 	"golang.org/x/term"
 
-	"github.com/MichaelKinsy/PiG/agent"
-	"github.com/MichaelKinsy/PiG/ai"
-	"github.com/MichaelKinsy/PiG/coding/extension"
-	"github.com/MichaelKinsy/PiG/coding/extension/host/inproc"
-	"github.com/MichaelKinsy/PiG/coding/extension/host/subprocess"
-	"github.com/MichaelKinsy/PiG/extensions/sdk/frontend"
-	"github.com/MichaelKinsy/PiG/internal/codingagent/prompts"
-	"github.com/MichaelKinsy/PiG/internal/codingagent/tools"
-	"github.com/MichaelKinsy/PiG/internal/installchange"
-	"github.com/MichaelKinsy/PiG/internal/viewendpoint"
-	"github.com/MichaelKinsy/PiG/tui"
+	"github.com/Pi-in-Go/PiG/agent"
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/coding/extension/host/inproc"
+	"github.com/Pi-in-Go/PiG/coding/extension/host/subprocess"
+	"github.com/Pi-in-Go/PiG/extensions/sdk/frontend"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/prompts"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
+	"github.com/Pi-in-Go/PiG/internal/installchange"
+	"github.com/Pi-in-Go/PiG/internal/viewendpoint"
+	"github.com/Pi-in-Go/PiG/tui"
 )
 
 // SubprocessUIBridge is the interface satisfied by *subprocess.UIBridge
@@ -286,6 +286,10 @@ type InteractiveMode struct {
 	quitEntered          chan struct{}
 	quitEnteredOnce      sync.Once
 	quitEnteredCloseOnce sync.Once
+	// servingOwnerLoop is true while serveOwnerLoopUntil temporarily drains uiTaskCh after markQuitEntered (e.g. settleRunAtQuit).
+	servingOwnerLoop atomic.Bool
+	phaseCancelMu    sync.Mutex
+	phaseCancel      context.CancelCauseFunc
 	// signalDisposing is set while a signal's shutdown emits and disposes; the hook's wait for the owner loop is then bounded.
 	signalDisposing atomic.Bool
 	// reloadIssues collects extension/tool reload failures from the most recent
@@ -1020,12 +1024,21 @@ func (m *InteractiveMode) postToMain(ctx context.Context, fn func()) error {
 		}
 		return nil
 	}
+	var quitCh <-chan struct{}
+	if !m.servingOwnerLoop.Load() {
+		quitCh = m.quitEnteredChan()
+	}
 	select {
 	case m.uiTaskCh <- fn:
 		m.wakeSpinner()
 		return nil
 	case <-ctx.Done():
 		return fmt.Errorf("%w: %w", errOwnerLoopUnavailable, context.Cause(ctx))
+	case <-quitCh:
+		if ctx != nil && ctx.Err() != nil {
+			return fmt.Errorf("%w: %w", errOwnerLoopUnavailable, context.Cause(ctx))
+		}
+		return fmt.Errorf("%w: the owner loop left for quit", errOwnerLoopUnavailable)
 	case <-m.runEnded.endedCh():
 		// The loop that would take the task ended while the queue was full, and nothing drains it again until a later Run: ctx may outlive the loop for the whole process, as when a quit by keys ends the loop and the host shutdown waits for this post.
 		return fmt.Errorf("%w: the owner loop ended", errOwnerLoopUnavailable)
@@ -1434,9 +1447,11 @@ type InteractiveModeOptions struct {
 	// agent.AgentTool values so /reload can refresh the live tool registry.
 	BridgeExtensionTools func([]extension.RegisteredTool) ([]agent.AgentTool, []error)
 	// SkillPaths are the source paths from which Skills were loaded.
-	// Used by /reload to re-discover skills from disk. If empty, skills
-	// are not reloaded (only the initial set from startup is used).
+	// Used by /reload to re-discover skills from disk.
 	SkillPaths []string
+	// LoadSkills, when non-nil, reloads skill definitions and diagnostics
+	// from SkillPaths instead of reading SkillPaths directly with LoadSkillsFromPath.
+	LoadSkills func(paths []string) ([]*SkillDef, []extension.ResourceDiagnostic, error)
 	// NoSkills disables automatic skill discovery; explicitly selected and extension-discovered paths still load on reload.
 	NoSkills bool
 

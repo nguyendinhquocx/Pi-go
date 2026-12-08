@@ -3,11 +3,11 @@ package cli
 import (
 	"context"
 
-	"github.com/MichaelKinsy/PiG/ai"
-	"github.com/MichaelKinsy/PiG/coding"
-	"github.com/MichaelKinsy/PiG/coding/extension"
-	"github.com/MichaelKinsy/PiG/internal/codingagent"
-	"github.com/MichaelKinsy/PiG/internal/codingagent/tools"
+	"github.com/Pi-in-Go/PiG/ai"
+	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/coding/extension"
+	"github.com/Pi-in-Go/PiG/internal/codingagent"
+	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
 )
 
 // interactiveRuntime adapts *coding.Runtime to the Session replacement contract of InteractiveMode.
@@ -160,6 +160,7 @@ func (b *cliRuntimeBuilder) interactiveReplacement(build *cliBuild, session *cod
 		BundledThemes:           pigletBundledThemes(b.activePiglet),
 		KeybindingDefaults:      pigletKeybindingDefaults(b.activePiglet),
 		SkillPaths:              build.SkillInputs,
+		LoadSkills:              pigletSkillLoader(b.activePiglet, build.CWD, b.agentDir),
 		Skills:                  build.skills(),
 		SkillDiagnostics:        build.SkillLoad.Diagnostics,
 		ContextFiles:            build.ContextFiles,
