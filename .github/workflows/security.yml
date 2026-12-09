@@ -50,7 +50,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          # Shallow checkout on push/schedule/workflow_dispatch; PR/merge_group fetch BASE..HEAD for npm audit diff check.
+          fetch-depth: ${{ (github.event_name != 'pull_request' && github.event_name != 'merge_group') && 1 || 0 }}
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -74,7 +75,9 @@ jobs:
           automation/ci/install-apt-packages.sh shellcheck
       - name: Check compliance evidence (REUSE, govulncheck, pins, workflow hardening)
         run: make compliance
-      - name: Run Go static analysis
+      - name: Run Go static analysis (staticcheck SA*)
+        # go vet already runs in ci.yml preflight on every PR. Staticcheck SA* runs on merge_group, push, schedule, and workflow_dispatch.
+        if: github.event_name != 'pull_request'
         run: |
           go vet ./...
           # golangci-lint owns style and Pi-compatible naming checks. This pass
@@ -152,7 +155,8 @@ jobs:
   secret-scan:
     name: Secret scanning
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Sum of the two per-scanner step timeouts (15m Gitleaks + 45m TruffleHog).
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

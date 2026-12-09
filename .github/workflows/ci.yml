@@ -36,7 +36,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          # Shallow checkout: fetch-diff-range.sh fetches only BASE_SHA..HEAD_SHA on pull_request/merge_group
+          # instead of cloning full history (saves ~110s on the critical path of every run).
+          fetch-depth: 1
           persist-credentials: false
       - name: Classify the change
         id: classify
