@@ -51,6 +51,26 @@ jobs:
           # still checks those files.
           automation/ci/classify-changes.sh "$EVENT" "$BASE_SHA" "$HEAD_SHA" | tee -a "$GITHUB_OUTPUT"
 
+      - name: Resolve pre-baked CI container image
+        id: prebaked
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          hash="$(./automation/ci/ci-image-inputs.sh ci)"
+          ref="ghcr.io/pi-in-go/pig-ci:${hash:0:16}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin >/dev/null 2>&1 || true
+          if docker manifest inspect "$ref" >/dev/null 2>&1; then
+            echo "image=$ref" >> "$GITHUB_OUTPUT"
+            echo "Using pre-baked CI image: $ref"
+          else
+            echo "image=" >> "$GITHUB_OUTPUT"
+            echo "Pre-baked CI image not published for $ref; falling back to ubuntu-24.04 setup"
+          fi
+          docker logout ghcr.io >/dev/null 2>&1 || true
+
   docs:
     name: Project documents
     needs: [changes]
@@ -103,6 +123,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: true
@@ -190,6 +211,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: true
@@ -241,6 +263,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: true
