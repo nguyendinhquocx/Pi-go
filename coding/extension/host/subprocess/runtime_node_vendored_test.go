@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Pi-in-Go/PiG/coding"
+	"github.com/Pi-in-Go/PiG/internal/testenv"
 	"github.com/Pi-in-Go/PiG/tui"
 )
 
@@ -488,6 +489,7 @@ func TestVendoredPiDistMatchesThePinnedPackage(t *testing.T) {
 // prints a difference and exits non-zero when the two disagree.
 func runPinnedComparison(t *testing.T, pinnedEntry []string, shim, script string) {
 	t.Helper()
+	testenv.RequireSubprocess(t, "node-oracle")
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Fatalf("node is required: %v", err)
@@ -944,7 +946,7 @@ Worker.prototype.once = function (event, listener) {
 async function scene(url) {
   const m = await import(url);
   const tools = [];
-  m.createCodemodeExtension({ mode: "on", models: false })({ registerTool: (tool) => tools.push(tool), appendEntry() {}, getAllTools: () => [], getSettings: () => ({}) });
+  m.createCodemodeExtension({ mode: "on", models: false })({ registerTool: (tool) => tools.push(tool), on() {}, appendEntry() {}, getAllTools: () => [], getActiveTools: () => [], getSettings: () => ({}) });
   assert.deepEqual(tools.map((tool) => [tool.name, tool.defaultActive]), [["codemode", false]]);
   const out = [];
   for (const code of ["console.log('a'); return [1 + 1, typeof store]", "throw new Error('boom')", "return await callTool('read', {})"]) {

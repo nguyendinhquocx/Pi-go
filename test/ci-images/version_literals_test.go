@@ -52,12 +52,12 @@ var versionLiteralAllowlist = []allowedVersionLiteral{
 	{"automation/ci/build-libxcb.sh", "1.16.1", "the libxcb release the script builds for the X11 display oracle; the sha256 beside it fixes the bytes"},
 
 	// Checked copies. make compliance compares each with its source and fails on drift.
-	{"automation/images/ci-go/Dockerfile", "1.27.4", "ARG GO_IMAGE: a digest-pinned image tag; make compliance checks it against .go-version"},
-	{"automation/images/ci-go/metadata.env", "1.27.4", "IMAGE_TAG; make compliance checks it against .go-version"},
-	{"automation/images/ci-parity/Dockerfile", "1.27.4", "ARG GO_VERSION; make compliance checks it against .go-version"},
-	{"automation/images/ci-parity/metadata.env", "1.27.4", "IMAGE_TAG; make compliance checks it against .go-version"},
-	{"automation/images/ci-parity/Dockerfile", "1.8.0", "ARG PI_VERSION; make pin-sync writes it from .upstream/pin and make compliance checks it"},
-	{"automation/images/ci-parity/metadata.env", "1.8.0", "IMAGE_TAG; make compliance checks it against the pin"},
+	{"automation/images/ci-go/Dockerfile", "1.27.5", "ARG GO_IMAGE: a digest-pinned image tag; make compliance checks it against .go-version"},
+	{"automation/images/ci-go/metadata.env", "1.27.5", "IMAGE_TAG; make compliance checks it against .go-version"},
+	{"automation/images/ci-parity/Dockerfile", "1.27.5", "ARG GO_VERSION; make compliance checks it against .go-version"},
+	{"automation/images/ci-parity/metadata.env", "1.27.5", "IMAGE_TAG; make compliance checks it against .go-version"},
+	{"automation/images/ci-parity/Dockerfile", "1.9.0", "ARG PI_VERSION; make pin-sync writes it from .upstream/pin and make compliance checks it"},
+	{"automation/images/ci-parity/metadata.env", "1.9.0", "IMAGE_TAG; make compliance checks it against the pin"},
 	// Historical release-note percentage allowlist entries in check-public-claims.py.
 	{"automation/ci/check-public-claims.py", "0.8.0", "historical 0.8.0 release-notes draft path in ALLOWED"},
 	{"automation/ci/check-public-claims.py", "1.6.0", "historical Pi 1.6.0 release-notes snapshot reason in ALLOWED"},

@@ -15,6 +15,7 @@ on:
       - automation/ci/build-ci-image.sh
       - automation/ci/check-npm-lock-integrity.py
       - automation/ci/seed-ci-image-bases.sh
+      - automation/ci/fetch-pinned.sh
       - .github/workflows/ci-images.yml
   push:
     branches: [main]
@@ -28,6 +29,7 @@ on:
       - automation/ci/build-ci-image.sh
       - automation/ci/check-npm-lock-integrity.py
       - automation/ci/seed-ci-image-bases.sh
+      - automation/ci/fetch-pinned.sh
       - .github/workflows/ci-images.yml
   workflow_dispatch:
     inputs:
@@ -45,7 +47,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  REGISTRY: ghcr.io/michaelkinsy
+  REGISTRY: ghcr.io/pi-in-go
   SYFT_IMAGE: pig-ci-base-syft:1.45.1
   GRYPE_IMAGE: pig-ci-base-grype:0.114.0
 
