@@ -14,7 +14,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -57,19 +56,12 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.product == 'false'
     runs-on: ubuntu-24.04
-    # Uses the content-hashed pre-baked GHCR CI image when published; empty falls back to ubuntu-24.04.
-    container:
-      image: ${{ needs.changes.outputs.prebaked-image }} # zizmor: ignore[unpinned-images] content-hashed ghcr.io/pi-in-go/pig-ci tag resolved from inputs by changes job (empty falls back to ubuntu-24.04)
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        if: needs.changes.outputs.prebaked-image == ''
         with:
           go-version-file: .go-version
           cache: true
