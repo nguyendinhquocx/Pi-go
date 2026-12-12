@@ -194,7 +194,7 @@ jobs:
   codeql:
     name: CodeQL (${{ matrix.language }})
     needs: [changes]
-    if: github.event.repository.private == false && needs.changes.outputs.product == 'true'
+    if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -277,7 +277,7 @@ jobs:
           product_skip=false; review_skip=false; codeql_skip=false
           [ "$PRODUCT" = false ] && product_skip=true
           { [ "$EVENT" != pull_request ] || [ "$PRIVATE" = true ] || [ "$product_skip" = true ]; } && review_skip=true
-          { [ "$PRIVATE" = true ] || [ "$product_skip" = true ]; } && codeql_skip=true
+          [ "$PRIVATE" = true ] && codeql_skip=true
           expect "Changed paths" "$CHANGES" false
           expect "Source assurance" "$SOURCE" "$product_skip"
           expect "Secret scanning" "$SECRETS" false

@@ -190,7 +190,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/sqlite` and `durable/storage/sqlite` use `sqlite.BoundLimit` (`LIMIT +?`) so bound-limit SQLite queries stay prepared (`ERNDL-1297`).",
       "origin": "release note",
       "commits": [
@@ -1889,7 +1889,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Terminate the process group of a stdio MCP server that exited on its own so orphaned child processes do not linger (Pi v1.9.0).",
       "origin": "release note",
       "commits": [
@@ -2004,6 +2004,29 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-08fe8af",
+      "title": "fix(tui): port v1.9.1 box-drawing width fast path and streaming inline lexing",
+      "symptom": "fix(tui): port v1.9.1 box-drawing width fast path and streaming inline lexing",
+      "rootCause": "- Reuse lexed inline tokens for unchanged blocks during Markdown streaming when inline rendering caching is off (custom themes), gated on empty link definitions and clear inline lexer state, and port Streaming lex tests.",
+      "rootCauseSource": "commit",
+      "userImpact": "Wrong display",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "08fe8afbd4",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": [
+        "tui/markdown_block_reuse_upstream_test.go::TestUpstreamMarkdownStreamingLex",
+        "tui/widthx/box_drawing_width_test.go::TestBoxDrawingStaysOnTheFastPath",
+        "tui/widthx/visible_width_upstream_test.go::TestUpstreamVisibleWidthFramedLines"
+      ]
     },
     {
       "id": "BF-091224f",
@@ -3790,11 +3813,11 @@
       "origin": "release note",
       "commits": [
         {
-          "hash": "105a93fed1",
+          "hash": "09636a039b",
           "date": "2026-11-11"
         },
         {
-          "hash": "b1e177314f",
+          "hash": "105a93fed1",
           "date": "2026-11-11"
         },
         {
@@ -4795,7 +4818,7 @@
       "userImpact": "An operation failed or was rejected",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/sync`: `PullSession` clears its `pulling` flag if applying a downloaded body fails (`ERNDL-1155`).",
       "origin": "release note",
       "commits": [
@@ -4938,13 +4961,18 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Avoid `/quit` hanging when a `session_shutdown` extension handler makes synchronous UI host calls (such as hiding an overlay or updating the editor) after the owner loop has entered shutdown (fixes #624).",
       "origin": "release note",
       "commits": [
         {
           "hash": "6d8d05f166",
           "date": "2026-12-06"
+        },
+        {
+          "hash": "b15184147b",
+          "date": "2026-12-06",
+          "pr": "626"
         }
       ],
       "tests": [
@@ -6433,7 +6461,7 @@
       "userImpact": "Lost or altered data",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/sync`: `FileSystemSyncRemote` serializes per-session writes, `FileSyncStateStore` flushes before atomic rename, and torn state files are treated as lost (`ERNDL-1155`).",
       "origin": "release note",
       "commits": [
@@ -11829,7 +11857,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "95f0f0d040",
+          "hash": "8b2e009f72",
           "date": "2026-11-08"
         },
         {
@@ -12728,6 +12756,10 @@
         {
           "hash": "a87afdafc9",
           "date": "2026-11-07"
+        },
+        {
+          "hash": "1dc0e091e8",
+          "date": "2026-11-08"
         }
       ],
       "tests": [
@@ -13620,6 +13652,27 @@
       ],
       "tests": [
         "tui/alt_screen_osc52_surrogate_test.go::TestAltScreenOSC52CopyEncodesALoneSurrogate"
+      ]
+    },
+    {
+      "id": "BF-391cb46",
+      "title": "fix(ai): preserve lone UTF-16 surrogates in OrderedSections.UnmarshalJSON and seed radiusIntroShown in…",
+      "symptom": "fix(ai): preserve lone UTF-16 surrogates in OrderedSections.UnmarshalJSON and seed radiusIntroShown in parity-1 harnesses",
+      "rootCause": "OrderedSections.UnmarshalJSON decoded section values with encoding/json.Unmarshal instead of jsstring.UnmarshalKeepingSurrogates, turning lone UTF-16 surrogates in system prompt sections into U+FFFD before provider sanitizeSurrogates could strip them.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "391cb468d9",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "test/parity/scenarios/tools/35-lone-surrogate-read.toml"
       ]
     },
     {
@@ -16667,6 +16720,10 @@
         {
           "hash": "e7e37b38ad",
           "date": "2026-11-06"
+        },
+        {
+          "hash": "1dc0e091e8",
+          "date": "2026-11-08"
         }
       ],
       "tests": [
@@ -19635,10 +19692,6 @@
       "origin": "release note",
       "commits": [
         {
-          "hash": "3467950fd9",
-          "date": "2026-11-09"
-        },
-        {
           "hash": "5043738f10",
           "date": "2026-11-09"
         },
@@ -19652,6 +19705,10 @@
         },
         {
           "hash": "4812c0127b",
+          "date": "2026-11-10"
+        },
+        {
+          "hash": "679ce1ccdb",
           "date": "2026-11-10"
         }
       ],
@@ -22102,7 +22159,7 @@
       "userImpact": "An operation failed or was rejected",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Warn when `keybindings.json` cannot be parsed instead of silently ignoring parse errors (Pi v1.9.0, #12818).",
       "origin": "release note",
       "commits": [
@@ -23584,6 +23641,28 @@
       ],
       "tests": [
         "internal/codingagent/render_utils_pi_test.go::TestRenderUtilsReplaceTabsAndTextOutputMatchPi"
+      ]
+    },
+    {
+      "id": "BF-5ef0da7",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Add radiusIntroShown to internal/codingagent/configschema/settings.go and regenerate docs/schemas/* (make generate-schemas). - Remove direct tui.IsKeyRelease call from pig_logo_animation.go (TUI filters key releases via tui.ShouldDeliverKey) and update pig_startup_splash_test.go. - Seed radiusIntroShown:true in name_handler_sleep_tmux_test.go and extension_upgrade_startup_test.go so fresh-home startup tests are not perturbed by the one-time splash. - Remove stray blank line in changelog.d/pi-v191-.md.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "5ef0da7875",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "coding/cli/extension_upgrade_startup_test.go::TestInteractiveStartupAsksToUpgrade",
+        "internal/codingagent/pig_startup_splash_test.go::TestStartupSplashSkipOnKeypressAndAutoClose"
       ]
     },
     {
@@ -28624,6 +28703,10 @@
         {
           "hash": "6cab7f05fc",
           "date": "2026-11-13"
+        },
+        {
+          "hash": "df8bf3ed04",
+          "date": "2026-11-13"
         }
       ],
       "tests": [
@@ -30427,6 +30510,10 @@
           "date": "2026-11-12"
         },
         {
+          "hash": "6ddd922ddd",
+          "date": "2026-11-12"
+        },
+        {
           "hash": "bc197ac2ba",
           "date": "2026-11-12"
         },
@@ -30455,7 +30542,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`ai` and `codemode`: propagate `sessionId` to classifier and image model calls and preserve `reasoning_details` signatures across indices (`Pi 0e2fa0b813`, `a9ee7a3580`).",
       "origin": "release note",
       "commits": [
@@ -34096,7 +34183,7 @@
       "userImpact": "Crash, hang or runaway process",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Test harness stability: `mcptest.InMemoryTransport.Close` now waits for both `deliverLoop` goroutines to exit (fixing goroutine leaks in `coding` MCP session tests), `30-provider-object-login` synchronizes on the provider completion popup before submitting `/login`, `TestNamedQueryProvidersRestart` avoids a `deliveredOn`/`holdNextCommit` deadlock, and `flushRelay` settles the relay server loop before flushing worker links.",
       "origin": "release note",
       "commits": [
@@ -34111,6 +34198,11 @@
         {
           "hash": "bf85ddd24f",
           "date": "2026-12-08"
+        },
+        {
+          "hash": "e294372e5d",
+          "date": "2026-12-08",
+          "pr": "640"
         }
       ],
       "tests": [
@@ -39232,12 +39324,16 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Recognize plugin files and folders whose names start with `..` (such as `..generated`) as inside their directory and add `model.Within` for directory containment checks (ERNDL-1588).",
       "origin": "release note",
       "commits": [
         {
           "hash": "90d6a2de6a",
+          "date": "2026-12-09"
+        },
+        {
+          "hash": "cd6ef9ffd3",
           "date": "2026-12-09"
         }
       ],
@@ -44555,7 +44651,7 @@
           "date": "2026-11-01"
         },
         {
-          "hash": "bbb5a57a3f",
+          "hash": "a77f9109b6",
           "date": "2026-11-01"
         },
         {
@@ -44771,7 +44867,7 @@
       "origin": "divergence",
       "commits": [
         {
-          "hash": "8ece4ea7e5",
+          "hash": "2146a62c7e",
           "date": "2026-11-06"
         },
         {
@@ -44814,8 +44910,8 @@
           "date": "2026-11-06"
         },
         {
-          "hash": "d54a4ece3c",
-          "date": "2026-11-06"
+          "hash": "1dc0e091e8",
+          "date": "2026-11-08"
         },
         {
           "hash": "e6d2c34401",
@@ -44894,7 +44990,7 @@
           "date": "2026-11-08"
         },
         {
-          "hash": "95f0f0d040",
+          "hash": "8b2e009f72",
           "date": "2026-11-08"
         },
         {
@@ -44947,7 +45043,7 @@
           "date": "2026-11-08"
         },
         {
-          "hash": "95f0f0d040",
+          "hash": "8b2e009f72",
           "date": "2026-11-08"
         },
         {
@@ -45029,7 +45125,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "95f0f0d040",
+          "hash": "8b2e009f72",
           "date": "2026-11-08"
         },
         {
@@ -45066,7 +45162,7 @@
           "date": "2026-11-07"
         },
         {
-          "hash": "95f0f0d040",
+          "hash": "8b2e009f72",
           "date": "2026-11-08"
         },
         {
@@ -45133,7 +45229,7 @@
       "origin": "divergence",
       "commits": [
         {
-          "hash": "046bae5681",
+          "hash": "1dc0e091e8",
           "date": "2026-11-08"
         },
         {
@@ -45222,6 +45318,10 @@
           "date": "2026-11-08"
         },
         {
+          "hash": "8b2e009f72",
+          "date": "2026-11-08"
+        },
+        {
           "hash": "981a62878f",
           "date": "2026-11-08"
         },
@@ -45261,10 +45361,6 @@
       "origin": "divergence",
       "commits": [
         {
-          "hash": "1488c993df",
-          "date": "2026-11-11"
-        },
-        {
           "hash": "5042dd06e8",
           "date": "2026-11-11"
         },
@@ -45275,6 +45371,10 @@
         {
           "hash": "e3373144bb",
           "date": "2026-11-11"
+        },
+        {
+          "hash": "2444dfd084",
+          "date": "2026-11-12"
         },
         {
           "hash": "2a91f78e42",
@@ -45342,10 +45442,6 @@
           "date": "2026-11-12"
         },
         {
-          "hash": "8c698d0e45",
-          "date": "2026-11-12"
-        },
-        {
           "hash": "a191c2884c",
           "date": "2026-11-12"
         },
@@ -45356,6 +45452,10 @@
         {
           "hash": "ce81455f7f",
           "date": "2026-11-12"
+        },
+        {
+          "hash": "cc8cf7931c",
+          "date": "2026-11-13"
         },
         {
           "hash": "de0ec395b2",
@@ -45440,8 +45540,8 @@
           "date": "2026-11-12"
         },
         {
-          "hash": "e707cbe86b",
-          "date": "2026-11-12"
+          "hash": "cc8cf7931c",
+          "date": "2026-11-13"
         },
         {
           "hash": "50c06c75eb",
@@ -45511,6 +45611,10 @@
         {
           "hash": "adc7e2e688",
           "date": "2026-11-13"
+        },
+        {
+          "hash": "b648318c81",
+          "date": "2026-11-13"
         }
       ],
       "tests": [
@@ -45538,11 +45642,11 @@
           "date": "2026-11-13"
         },
         {
-          "hash": "c3634bf629",
+          "hash": "93283ae4c9",
           "date": "2026-11-13"
         },
         {
-          "hash": "e2eaee47a0",
+          "hash": "c3634bf629",
           "date": "2026-11-13"
         }
       ],
@@ -45571,6 +45675,10 @@
         },
         {
           "hash": "6cab7f05fc",
+          "date": "2026-11-13"
+        },
+        {
+          "hash": "df8bf3ed04",
           "date": "2026-11-13"
         }
       ],
@@ -45608,6 +45716,10 @@
       "commits": [
         {
           "hash": "29b020152d",
+          "date": "2026-11-13"
+        },
+        {
+          "hash": "93283ae4c9",
           "date": "2026-11-13"
         },
         {
@@ -45785,6 +45897,10 @@
         {
           "hash": "c693784140",
           "date": "2026-11-14"
+        },
+        {
+          "hash": "eb027a1225",
+          "date": "2026-11-15"
         }
       ],
       "tests": [
@@ -46557,7 +46673,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "macOS",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/nextnode/workers`: process locks on macOS and the BSDs now use kernel directory `flock` locks that release automatically when their holder exits, with `ProcessLockState` probing and one-release legacy socket waiting (`#12635`).",
       "origin": "release note",
       "commits": [
@@ -46709,6 +46825,31 @@
       ],
       "tests": [
         "env/connection_close_during_start_test.go::TestConnectionWaitsForADaemonItStartedWhileItWasClosed"
+      ]
+    },
+    {
+      "id": "BF-a368bf8",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Suppress startupSplash when PIG_NO_SPLASH or PIG_TEST_FAUX is set, export PIG_NO_SPLASH=1 in internal/testenv.IsolateAgentEnv, and unset both in splash unit tests. - Refresh durable/contract/corpus.toml (U-harness-registry, U-codemode-describe) against .upstream/v1.9.1. - Run make interface-go and make interface-gaps-update. - Fix Windows env tests: USERPROFILE in isolateGitConfiguration, Windows-illegal filenames in list_files_oracle_test.go, filepath.FromSlash in remote_direct_test.go, ENOTDIR check in env/daemon/fs.go fsyncDir, and non-Windows POSIX mode checks in ssh_known_hosts_semantics_test.go.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "a368bf8f8c",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "env/remote_direct_test.go::TestRemoteExecutionEnvDirectOperations",
+        "env/ssh_known_hosts_semantics_test.go::TestForgetHostKeyKeepsOtherHostsAndKnownHostsKeepsItsModes",
+        "internal/codingagent/pig_startup_splash_test.go::TestSplashCommandReplaysOnDemand",
+        "internal/codingagent/pig_startup_splash_test.go::TestStartupSplashTriggerMatrix",
+        "tui/markdown_marked_lexer_rules_test.go::TestMarkedBlockRulesEqualTheirPatterns"
       ]
     },
     {
@@ -47221,7 +47362,7 @@
       "userImpact": "Wrong output or ordering",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/next/data`: `SameJson` now walks deeply nested values (\u003e256 levels) iteratively instead of recursing, preventing stack overflows on 5,000+ deep JSON structures (`4e761f8a8d`).",
       "origin": "release note",
       "commits": [
@@ -47455,7 +47596,7 @@
       "userImpact": "An operation failed or was rejected",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Upstream Pi parity batch fixes: `chord/next/store` batch apply/import handling (`tierA-1269`), Bedrock `fetch` option propagation (`tierA-12822`), `llama` provider request/error handling (`tierB-12903`), and `packagemanager` reconciliation edge cases (`tierA-12817`).",
       "origin": "release note",
       "commits": [
@@ -47806,6 +47947,27 @@
       ],
       "tests": [
         "durable/harness/waiter_cancel_test.go::TestAWaitSettledAfterItsContextWasCancelledFailsWithTheCancellation"
+      ]
+    },
+    {
+      "id": "BF-a847478",
+      "title": "Fix in shipped code",
+      "symptom": "Fix in shipped code",
+      "rootCause": "- Fix goimports in env/ssh_known_hosts_semantics_test.go and env/terminal.go. - Seed radiusIntroShown:true in test/parity/runner/snapshot.go even when settings.json is absent (including PI_HOME/agent) and in 3 coding/cli PTY tests.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "a847478cea",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "env/list_files_test.go::TestNodePlatformNamesTheRemoteSystemAsNodeDoes"
       ]
     },
     {
@@ -48911,6 +49073,7 @@
         "chord/next/surfaces/surfaces_connection_test.go::TestAsksCanRetryOneQuestionAtATimeClosesWhileItIsOpenAskNothingMoreTheNextCloseAsksAgain",
         "chord/next/surfaces/surfaces_connection_test.go::TestDoesNotWaitForCanRetryTheNextAttemptGoesAheadALateNoAfterItOpenedClosesItReportedWaiting",
         "chord/next/surfaces/surfaces_connection_test.go::TestOneWakeWithASlowCheckTheNextAttemptGoesAtOnceBesideTheOneCheck",
+        "chord/next/surfaces/surfaces_connection_test.go::TestReconnectsAfterAGrowingPauseAndReportsItsStates",
         "chord/next/surfaces/surfaces_connection_test.go::TestRetriesAtOnceADropSoonAfterAWakeTheSocketThatWasAwayOncePerWake",
         "chord/next/surfaces/surfaces_connection_test.go::TestStopReportsTheAttemptItEndedAsWaitingOnceAndNothingBetweenAttempts"
       ]
@@ -52681,7 +52844,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Make `env.Connection.Close` wait for in-flight starts, closing transports, and spawned daemons to finish exiting, and make `runSsh` stop on cancellation and settle only after `ssh` exits (upstream `d1e8cced2`).",
       "origin": "release note",
       "commits": [
@@ -53474,10 +53637,15 @@
       "userImpact": "Credential or permission exposure",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Subprocess extensions registering an OAuth provider no longer panic when resolving credentials: `attachProviderOperations` wires the bridged `login`, `refreshToken`, and `getApiKey` callbacks onto `ProviderConfig.OAuth` (propagating `getApiKey` RPC errors), and `composeProvider` falls back to the stored access token when `GetAPIKey` is nil (#602).",
       "origin": "release note",
       "commits": [
+        {
+          "hash": "a055deee3d",
+          "date": "2026-12-02",
+          "pr": "613"
+        },
         {
           "hash": "c207661a93",
           "date": "2026-12-02"
@@ -53615,13 +53783,18 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "Interactive `/reload` and extension `resources_discover` now preserve and reload Piglet-declared file-origin and inline/baked skills (including after `/new`, `/resume`, and `/fork` session replacement), keeping `[Skills]`, `\u003cavailable_skills\u003e`, and `/skill:\u003cname\u003e` commands intact (#628).",
       "origin": "release note",
       "commits": [
         {
           "hash": "c2c021ff10",
           "date": "2026-12-06"
+        },
+        {
+          "hash": "7a6d9d246e",
+          "date": "2026-12-07",
+          "pr": "629"
         }
       ],
       "tests": [
@@ -56187,6 +56360,25 @@
       ]
     },
     {
+      "id": "BF-cc98d48",
+      "title": "fix: export PIG_NO_SPLASH=1 in parity tmux env and trim BuildSystemPromptSections allocs",
+      "symptom": "fix: export PIG_NO_SPLASH=1 in parity tmux env and trim BuildSystemPromptSections allocs",
+      "rootCause": "- Export PIG_NO_SPLASH=1 in test/parity/runner/driver_tmux.go tmuxEnvPrefix so interactive-tmux parity tests compare Pi and PiG without the PiG startup splash. - Pre-allocate sections and out slices and collapse renderModel concatenation in internal/codingagent/prompts/coding.go, bringing TestRPCExtensionTurnProcessGate to 4850.60 allocs (ceiling 4900) and 772876 bytes (ceiling 780000).",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "cc98d4857c",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": []
+    },
+    {
       "id": "BF-cc9cc2f",
       "title": "A pig that ended while an extension cell was still starting, or right after one had started, left an empty…",
       "symptom": "A pig that ended while an extension cell was still starting, or right after one had started, left an empty `pig-packed-*.log` file in the temporary directory: the exit killed only the processes it already knew of, and the removal of the log of a killed process ran in a goroutine the exit outran.",
@@ -56817,6 +57009,28 @@
       ]
     },
     {
+      "id": "BF-cf6f275",
+      "title": "Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill",
+      "symptom": "Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill.",
+      "rootCause": "Closing a stdio MCP transport could hang waiting on pipes or leave child processes alive on Windows without explicit close-deadline teardown and tree kill",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Port Pi v1.9.1 MCP stdio close deadline pipe teardown and Windows exit tree kill.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "cf6f275328",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "mcp/stdio_unix_test.go"
+      ]
+    },
+    {
       "id": "BF-cf7916b",
       "title": "Fix in shipped code",
       "symptom": "Fix in shipped code",
@@ -57235,7 +57449,7 @@
       "userImpact": "Behavior differed from Pi",
       "platform": "All platforms",
       "class": "own",
-      "fixedIn": "Unreleased",
+      "fixedIn": "0.9.5",
       "releaseNote": "`chord/surfaces`: follow watch-acquired active language values and deduplicate start-only active theme picks (`ERNDL-1291`).",
       "origin": "release note",
       "commits": [
@@ -58334,7 +58548,8 @@
         }
       ],
       "tests": [
-        "durable/core/driver/harness_blocked_core_test.go::TestBlockedTasks"
+        "durable/core/driver/harness_blocked_core_test.go::TestBlockedTasks",
+        "durable/harness/harness_restart_failure_test.go::TestTheRestartLimitOnTheNormalPath"
       ]
     },
     {
@@ -58913,6 +59128,29 @@
         "test/extension-conformance/timer_calls_test.go::TestHostCallAwaitedByARunningHandlerIsNotHeldForTheLoopTurn",
         "test/parity/scenarios/rpc/70-rpc-command-chain-timer-send.toml",
         "test/parity/scenarios/rpc/71-rpc-command-chain-timer-dialog.toml"
+      ]
+    },
+    {
+      "id": "BF-d6cc449",
+      "title": "fix(mcp): port v1.9.1 stdio close deadline pipe teardown and Windows exit tree kill",
+      "symptom": "fix(mcp): port v1.9.1 stdio close deadline pipe teardown and Windows exit tree kill",
+      "rootCause": "- Track running stdio server PIDs on Windows and synchronously run taskkill /F /T in KillLiveProcessGroups on host exit. - Port escaping-launcher-server, helper-server, and exiting-host fixtures and unit tests.",
+      "rootCauseSource": "commit",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "origin": "commit",
+      "commits": [
+        {
+          "hash": "d6cc4494d9",
+          "date": "2026-12-10"
+        }
+      ],
+      "tests": [
+        "mcp/fixtures_test.go::TestMain",
+        "mcp/stdio_unix_test.go::TestStdioTransportFinishesClosingAtTheDeadlineWhenAnUnreachableHelperKeepsThePipesOpen",
+        "mcp/stdio_unix_test.go::TestStdioTransportKillsTheServersTreeWhenTheHostExitsWithoutClosingIt"
       ]
     },
     {
@@ -65526,6 +65764,10 @@
           "date": "2026-11-07"
         },
         {
+          "hash": "532d7923e5",
+          "date": "2026-11-08"
+        },
+        {
           "hash": "55afdd2772",
           "date": "2026-11-08"
         },
@@ -67606,6 +67848,29 @@
       ]
     },
     {
+      "id": "BF-f146541",
+      "title": "Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing",
+      "symptom": "Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing.",
+      "rootCause": "Pi v1.9.1 added a box-drawing visible-width fast path and incremental streaming inline markdown lexing to reduce TUI render overhead",
+      "rootCauseSource": "release note",
+      "userImpact": "Wrong display",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Port Pi v1.9.1 TUI box-drawing visible-width fast path and streaming inline markdown lexing.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f146541972",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "tui/markdown_block_reuse_upstream_test.go",
+        "tui/widthx/box_drawing_width_test.go"
+      ]
+    },
+    {
       "id": "BF-f19efb1",
       "title": "A `session_compact` handler's passive custom message reaches the overflow retry (D138, Pi #9051)",
       "symptom": "A `session_compact` handler's passive custom message reaches the overflow retry (D138, Pi #9051).",
@@ -69358,6 +69623,28 @@
         }
       ],
       "tests": []
+    },
+    {
+      "id": "BF-f5e6c14",
+      "title": "Fall back to `$TMPDIR/pig-\u003cuid\u003e` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as…",
+      "symptom": "Fall back to `$TMPDIR/pig-\u003cuid\u003e` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as WSL2 after Windows updates deleting `/run/user/1000`).",
+      "rootCause": "resolveSocketDir and ensureSockRuntimeDirLocked used XDG_RUNTIME_DIR without verifying the directory exists and is writable, causing EACCES on WSL2 when /run/user/1000 is absent",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "Fall back to `$TMPDIR/pig-\u003cuid\u003e` when `XDG_RUNTIME_DIR` is missing, not a directory, or unwritable (such as WSL2 after Windows updates deleting `/run/user/1000`).",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f5e6c14439",
+          "date": "2026-12-11"
+        }
+      ],
+      "tests": [
+        "coding/extension/host/subprocess/socket_runtime_dir_test.go"
+      ]
     },
     {
       "id": "BF-f5ecdc2",
@@ -72024,6 +72311,10 @@
         },
         {
           "hash": "d5b70c4804",
+          "date": "2026-11-14"
+        },
+        {
+          "hash": "dcc8b30545",
           "date": "2026-11-14"
         },
         {
