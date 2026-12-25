@@ -10981,6 +10981,33 @@
       ]
     },
     {
+      "id": "BF-2ef49d8",
+      "title": "PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts",
+      "symptom": "PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts.",
+      "rootCause": "a stream was tied to its sign-in only after it had begun to answer, and the check took \"no sign-in any more\" for \"needs no sign-in\"",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "2905b18abd",
+          "date": "2026-12-23"
+        },
+        {
+          "hash": "2ef49d84e7",
+          "date": "2026-12-23"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/chat_findings_test.go::TestAFollowerThatSignsOutAsItsStreamStartsGetsNoMore",
+        "apps/pig-roam/internal/server/signed_out_stream_test.go::TestNothingOpensUnderASignInThatJustEnded"
+      ]
+    },
+    {
       "id": "BF-2f12a5a",
       "title": "An extension handler that called `waitForIdle` outside a command no longer hangs its run",
       "symptom": "An extension handler that called `waitForIdle` outside a command no longer hangs its run.",
@@ -48183,6 +48210,28 @@
       ]
     },
     {
+      "id": "BF-a753dd7",
+      "title": "PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this…",
+      "symptom": "PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this one connects.",
+      "rootCause": "a page counted as following a run only after it was answered, so another page that left in between was taken for the last one",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this one connects.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "a753dd7cc8",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/server/chat_findings_test.go::TestAPageLeavingAsAnotherIsAnsweredDoesNotEndTheRun"
+      ]
+    },
+    {
       "id": "BF-a79074e",
       "title": "Chord: a reload whose new factory pins a keyed member of another object (`ref.keyed.at(key)`) no longer fails…",
       "symptom": "Chord: a reload whose new factory pins a keyed member of another object (`ref.keyed.at(key)`) no longer fails the whole plugin with \"is valid only in the factory\".",
@@ -71286,6 +71335,28 @@
       ]
     },
     {
+      "id": "BF-f7d9549",
+      "title": "PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there",
+      "symptom": "PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there.",
+      "rootCause": "the report was printed whole, which called the methods of errors that were not set; on some processors Go 1.27.5 ends a Windows program that recovers from such a fault",
+      "rootCauseSource": "release note",
+      "userImpact": "Behavior differed from Pi",
+      "platform": "Windows",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "f7d954912c",
+          "date": "2026-12-24"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/plugin_host_test.go::TestChordErrorTextNamesWhatTheReportSets"
+      ]
+    },
+    {
       "id": "BF-f7dbf54",
       "title": "Go SDK: the stack of a panic the SDK recovered in a settings storage's `WithLock`, an MCP credential store's…",
       "symptom": "Go SDK: the stack of a panic the SDK recovered in a settings storage's `WithLock`, an MCP credential store's `WithRefreshLock` or a custom editor component (a queued task, a guarded call such as `HandleInput`) was written to the extension process's stderr, which the host forwards to the terminal, so it painted over the interactive screen.",
@@ -73365,6 +73436,29 @@
       ],
       "tests": [
         "chord/nextnode/plugins/plugins_examples_test.go::TestExample36PluginFailures"
+      ]
+    },
+    {
+      "id": "BF-fd46404",
+      "title": "PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start…",
+      "symptom": "PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start does not find it in use.",
+      "rootCause": "closing the plugin app stops at the first error, so a plugins' process that ended with an error at that moment left the app's store and folder lock open",
+      "rootCauseSource": "release note",
+      "userImpact": "An operation failed or was rejected",
+      "platform": "All platforms",
+      "class": "own",
+      "fixedIn": "Unreleased",
+      "releaseNote": "PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start does not find it in use.",
+      "origin": "release note",
+      "commits": [
+        {
+          "hash": "fd4640448e",
+          "date": "2026-12-23"
+        }
+      ],
+      "tests": [
+        "apps/pig-roam/internal/runtime/plugin_host_test.go::TestAProcessThatFailsAsItClosesLeavesNothingOpen",
+        "apps/pig-roam/internal/runtime/plugin_host_test.go::TestApplyAndCloseAtOnce"
       ]
     },
     {

@@ -430,6 +430,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-2e95347](#bf-2e95347) | Chord's active-language and active-theme followers could miss the user's pick for good: the pick's watch was… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-2ea8ad2](#bf-2ea8ad2) | The openai-completions, openai-responses and openrouter-images requests build their URL as the openai SDK… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-2ed0813](#bf-2ed0813) | A tool that requires strict JSON-schema sampling and has a schema node without a type (such as `items: {}`… | PiG's own defect | All platforms | 0.8.0 |
+| [BF-2ef49d8](#bf-2ef49d8) | PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts | PiG's own defect | All platforms | Unreleased |
 | [BF-2f12a5a](#bf-2f12a5a) | An extension handler that called `waitForIdle` outside a command no longer hangs its run | PiG's own defect | All platforms | 0.8.0 |
 | [BF-2f7f692](#bf-2f7f692) | Chord's surfaces: a language or theme follower stopped before its pick watch bound no longer crashes the… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-2f7f692-2](#bf-2f7f692-2) | Chord's `TuiScope`: a holder that releases its own `Hold`en reference before the scope's watch of its state… | PiG's own defect | All platforms | 0.8.0 |
@@ -1793,6 +1794,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-a6e0ce8](#bf-a6e0ce8) | fix(codingagent): session selector page keys keep the index valid (Pi #7680) | PiG's own defect | All platforms | Unreleased |
 | [BF-a719838](#bf-a719838) | fix(cli): resolve auth print --model for env and models.json keys (Pi, #12783) | PiG's own defect | All platforms | Unreleased |
 | [BF-a739b6d](#bf-a739b6d) | The Bedrock endpoint region is read from the WHATWG hostname of the base URL, as Pi's `new URL` does… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-a753dd7](#bf-a753dd7) | PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this… | PiG's own defect | All platforms | Unreleased |
 | [BF-a79074e](#bf-a79074e) | Chord: a reload whose new factory pins a keyed member of another object (`ref.keyed.at(key)`) no longer fails… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-a7be906](#bf-a7be906) | Pressing Enter in the model picker's search box selects the highlighted model even when `tui.select.confirm`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-a7d2ef5](#bf-a7d2ef5) | Path autocomplete after resuming a session created in another directory now lists files from that session's… | PiG's own defect | All platforms | 0.5.0 |
@@ -2569,6 +2571,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-f7b245a](#bf-f7b245a) | A frontend member's main region now matches the transcript after an extension's custom entry is placed before… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f7c4b01](#bf-f7c4b01) | `pig extension upgrade` no longer changes, breaks or rejects a Go extension that already builds against the… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-f7d701e](#bf-f7d701e) | Tool argument validation asserts the `format` keyword for the formats TypeBox checks (date, time, date-time… | PiG's own defect | All platforms | 0.5.0 |
+| [BF-f7d9549](#bf-f7d9549) | PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there | PiG's own defect | Windows | Unreleased |
 | [BF-f7dbf54](#bf-f7dbf54) | Go SDK: the stack of a panic the SDK recovered in a settings storage's `WithLock`, an MCP credential store's… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-f81b457](#bf-f81b457) | fix(telemetry): the span clock re-anchors when Date.now() is replaced; conformance steps both clocks together | PiG's own defect | All platforms | Unreleased |
 | [BF-f81ce00](#bf-f81ce00) | Interactive mode: when the first message flushed from the compaction queue was rejected (a… | PiG's own defect | All platforms | 0.8.0 |
@@ -2649,6 +2652,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-fce99d3](#bf-fce99d3) | The "Your first ten minutes" and Quickstart pages now describe the first-time setup screen (theme, sprite and… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-fce99d4](#bf-fce99d4) | An npm or git `-e` source that fails to install stops startup and `/reload` before any extension factory… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-fcf8259](#bf-fcf8259) | fix(chord/nextnode/app): links wait for the bases, the stalled-build tests, summary restarted after the merge | PiG's own defect | All platforms | Unreleased |
+| [BF-fd46404](#bf-fd46404) | PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start… | PiG's own defect | All platforms | Unreleased |
 | [BF-fd4be86](#bf-fd4be86) | OpenAI-compatible Chat Completions keeps the `"text":""` member of a user text part whose text is only a lone… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-fd64f62](#bf-fd64f62) | Stored `auth.json` credentials whose `!command` fails now report `AuthStatus{Configured: false, Source… | PiG's own defect | All platforms | 0.9.0 |
 | [BF-fd7f660](#bf-fd7f660) | A resumed session keeps the tools that were active when it was saved (an optional or deferred tool a command… | PiG's own defect | All platforms | 0.5.0 |
@@ -8336,6 +8340,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `2ed08134a2` (2026-11-12)
 - **Tests:** `ai/constrained_sampling_oracle_test.go::TestConstrainedSamplingMatchesPi`, `ai/constrained_sampling_upstream_test.go::TestConstrainedSamplingKeepsStrictForEnumOnlySchemasUpstream`, `ai/constrained_sampling_upstream_test.go::TestConstrainedSamplingUnsupportedSchemasUpstream`, `ai/strict_untyped_nodes_port_test.go::TestUntypedSchemaNodesFallBackFromStrictInTheRequestPort`, `coding/session_untyped_strict_tool_port_test.go::TestSessionSendsAStrictPreferToolWithAnUntypedNodeWithoutStrictPort`
 - **Release note:** A tool that requires strict JSON-schema sampling and has a schema node without a type (such as `items: {}`, an unknown or any value, or a bare `const`) is now refused with a clear local error, and one that only prefers strict sampling is sent without strict mode, where before the provider rejected the request with an HTTP 400 error; a node with only an `enum` stays strict, as under Pi (upstream #12049).
+
+### BF-2ef49d8
+
+**PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts.
+- **Root cause:** a stream was tied to its sign-in only after it had begun to answer, and the check took "no sign-in any more" for "needs no sign-in"
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `2905b18abd` (2026-12-23), `2ef49d84e7` (2026-12-23)
+- **Tests:** `apps/pig-roam/internal/server/chat_findings_test.go::TestAFollowerThatSignsOutAsItsStreamStartsGetsNoMore`, `apps/pig-roam/internal/server/signed_out_stream_test.go::TestNothingOpensUnderASignInThatJustEnded`
+- **Release note:** PiG Roam no longer leaves a stream open when its sign-in ends just as the stream starts.
 
 ### BF-2f12a5a
 
@@ -27248,6 +27266,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `ai/azure_config_oracle_test.go::TestAzureBaseURLNormalizationMatchesPi`, `ai/githubcopilot_oracle_test.go::TestGitHubCopilotHelpersMatchPi`, `internal/nodeurl/genericurl_oracle_test.go::TestParseURLMatchesNode`, `internal/nodeurl/url_oracle_test.go::TestParseMatchesNodeURL`
 - **Release note:** The Bedrock endpoint region is read from the WHATWG hostname of the base URL, as Pi's `new URL` does: full-width and mixed-case hosts, tabs and newlines inside the URL, and other schemes are handled as in Pi, and a URL without a scheme no longer yields a region.
 
+### BF-a753dd7
+
+**PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this one connects.
+- **Root cause:** a page counted as following a run only after it was answered, so another page that left in between was taken for the last one
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `a753dd7cc8` (2026-12-24)
+- **Tests:** `apps/pig-roam/internal/server/chat_findings_test.go::TestAPageLeavingAsAnotherIsAnsweredDoesNotEndTheRun`
+- **Release note:** PiG Roam no longer cancels an answer in a session file when another page of that session closes just as this one connects.
+
 ### BF-a79074e
 
 **Chord: a reload whose new factory pins a keyed member of another object (`ref.keyed.at(key)`) no longer fails…**
@@ -37977,6 +38009,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Tests:** `ai/error_body_oracle_test.go::TestErrorBodyHelpersMatchPiOnSeededProbes`, `ai/radius_config_oracle_test.go::TestRadiusConfigMatchesPiOnSeededProbes`, `ai/service_urls_oracle_test.go::TestProviderServiceURLsMatchPiOnSeededProbes`, `chord/delta/own_key_order_test.go::TestDiffRevisionsVisitsArrayIndexKeysFirstInNumericOrder`, `internal/chord/chordjson/own_key_order_test.go::TestCopyFollowsPisKeyOrderAndMessages`, `internal/evals/report_oracle_test.go::TestEvalReportMatchesPiOnSeededDesigns`
 - **Release note:** Tool argument validation asserts the `format` keyword for the formats TypeBox checks (date, time, date-time, duration, email, ipv4, ipv6, iri, iri-reference, json-pointer, json-pointer-uri-fragment, relative-json-pointer, uri, uri-reference, uri-template, url, uuid) with TypeBox's own rules. Before, a value that violated a format passed validation.
 
+### BF-f7d9549
+
+**PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there.
+- **Root cause:** the report was printed whole, which called the methods of errors that were not set; on some processors Go 1.27.5 ends a Windows program that recovers from such a fault
+- **User impact:** Behavior differed from Pi
+- **Platform:** Windows
+- **Fixed in:** Unreleased
+- **Fix commits:** `f7d954912c` (2026-12-24)
+- **Tests:** `apps/pig-roam/internal/runtime/plugin_host_test.go::TestChordErrorTextNamesWhatTheReportSets`
+- **Release note:** PiG Roam on Windows no longer risks ending when a plugin waits for a service that is not there.
+
 ### BF-f7dbf54
 
 **Go SDK: the stack of a panic the SDK recovered in a settings storage's `WithLock`, an MCP credential store's…**
@@ -39097,6 +39143,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `fcf8259b5d` (2026-11-08)
 - **Tests:** `chord/nextnode/plugins/plugins_examples_test.go::TestExample36PluginFailures`
+
+### BF-fd46404
+
+**PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start…**
+
+- **Source:** PiG's own defect
+- **Symptom:** PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start does not find it in use.
+- **Root cause:** closing the plugin app stops at the first error, so a plugins' process that ended with an error at that moment left the app's store and folder lock open
+- **User impact:** An operation failed or was rejected
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `fd4640448e` (2026-12-23)
+- **Tests:** `apps/pig-roam/internal/runtime/plugin_host_test.go::TestAProcessThatFailsAsItClosesLeavesNothingOpen`, `apps/pig-roam/internal/runtime/plugin_host_test.go::TestApplyAndCloseAtOnce`
+- **Release note:** PiG Roam lets go of its plugins' data folder when a plugin fails while PiG Roam is closing, so the next start does not find it in use.
 
 ### BF-fd4be86
 
