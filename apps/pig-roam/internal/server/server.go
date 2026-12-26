@@ -31,7 +31,7 @@ import (
 
 // Version and Build are stamped into release binaries with Go's -X flag.
 var (
-	Version = "0.2.0"
+	Version = "0.3.0"
 	Build   = "dev"
 )
 
@@ -42,6 +42,7 @@ var staticFS embed.FS
 type Config struct {
 	Host                string
 	Port                int
+	PublicURL           string
 	AllowRemote         bool
 	AllowRemoteTerminal bool
 	CWD                 string
@@ -83,8 +84,9 @@ type Server struct {
 	life          context.Context // done once Shutdown begins
 	endLife       context.CancelFunc
 	tunnels       portTunnels
-	updates       *updates      // nil where newer versions are not looked for
-	codeColors    chan struct{} // one place for each request coloring code
+	updates          *updates      // nil where newer versions are not looked for
+	codeColors       chan struct{} // owner places for coloring code
+	codeColorsShared chan struct{} // non-owner place for coloring code
 	startMu       sync.Mutex    // orders startRun against Shutdown
 	unusedMu      sync.Mutex
 	unused        map[net.Conn]struct{} // connected, nothing sent yet
@@ -158,8 +160,9 @@ func New(cfg Config) (*Server, error) {
 		runner:     harness.NewRunner(),
 		terminals:  newTerminalManager(defaultMaxTerminals),
 		mux:        http.NewServeMux(),
-		startedAt:  time.Now(),
-		codeColors: make(chan struct{}, 4),
+		startedAt:        time.Now(),
+		codeColors:       make(chan struct{}, 4),
+		codeColorsShared: make(chan struct{}, 1),
 	}
 	s.updates = newUpdates(cfg)
 	s.life, s.endLife = context.WithCancel(context.Background())
@@ -440,7 +443,7 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/api/workspace/file/rename", AudienceOwner, s.guardMutation(s.handleWorkspaceFileRename))
 	s.registerRoute("/api/workspace/file/delete", AudienceOwner, s.guardMutation(s.handleWorkspaceFileDelete))
 	s.registerRoute("/api/workspace/worktrees", AudienceOwner, s.guardMutation(s.handleWorkspaceWorktrees))
-	s.registerRoute("/api/attachments", AudienceOwner, s.guardMutation(s.handleAttachments))
+	s.registerRoute("/api/attachments", AudienceChat, s.guardMutation(s.handleAttachments))
 	s.registerRoute("/api/chat/shell", AudienceOwner, s.guardMutation(s.handleChatShell))
 	if s.cfg.Runtime == nil || !s.cfg.Runtime.Minimal() {
 		s.registerRoute("/api/workspace/diff", AudienceOwner, s.handleWorkspaceDiff)
@@ -458,13 +461,13 @@ func (s *Server) registerRoutes() {
 		s.registerRoute("/api/workspace/git/files", AudienceOwner, s.handleWorkspaceGitFiles)
 		s.registerRoute("/api/workspace/git/patch", AudienceOwner, s.handleWorkspaceGitPatch)
 	}
-	s.registerRoute("/api/chat/stream", AudienceOwner, s.guardMutation(s.handleChatStream))
-	s.registerRoute("/api/chat/stop", AudienceOwner, s.guardMutation(s.handleChatStop))
-	s.registerRoute("/api/chat/queue", AudienceOwner, s.guardMutation(s.handleChatQueue))
+	s.registerRoute("/api/chat/stream", AudienceChat, s.guardMutation(s.handleChatStream))
+	s.registerRoute("/api/chat/stop", AudienceChat, s.guardMutation(s.handleChatStop))
+	s.registerRoute("/api/chat/queue", AudienceChat, s.guardMutation(s.handleChatQueue))
 	s.registerRoute("/api/chat/background", AudienceOwner, s.guardMutation(s.handleChatBackground))
-	s.registerRoute("/api/chat/pending", AudienceOwner, s.handleChatPending)
-	s.registerRoute("/api/chat/respond", AudienceOwner, s.guardMutation(s.handleChatRespond))
-	s.registerRoute("/api/chat/steer", AudienceOwner, s.guardMutation(s.handleChatSteer))
+	s.registerRoute("/api/chat/pending", AudienceChat, s.handleChatPending)
+	s.registerRoute("/api/chat/respond", AudienceChat, s.guardMutation(s.handleChatRespond))
+	s.registerRoute("/api/chat/steer", AudienceChat, s.guardMutation(s.handleChatSteer))
 	s.registerRoute("/api/runs", AudienceOwner, s.handleRuns)
 	s.registerRoute("/api/mcp/servers", AudienceOwner, s.guardMutation(s.handleMCPServers))
 	s.registerRoute("/api/mcp/servers/", AudienceOwner, s.guardMutation(s.handleMCPServers))
@@ -512,6 +515,7 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/api/terminals/", AudienceOwner, s.handleTerminalSubroute)
 	s.registerRoute("/api/durable/conversations", AudienceShared, s.guardMutation(s.handleDurableConversations))
 	s.registerRoute("/api/durable/conversations/{id}/entries", AudienceShared, s.guardMutation(s.handleDurableConversationEntries))
+	s.registerRoute("/api/durable/conversations/{id}/live", AudienceShared, s.guardMutation(s.handleChatLive))
 	s.registerRoute("/api/durable/conversations/", AudienceOwner, s.guardMutation(s.handleDurableConversationSubroute))
 	s.registerRoute("/api/workers", AudienceOwner, s.handleWorkers)
 	s.registerRoute("/api/secrets", AudienceOwner, s.guardMutation(s.handleSecrets))
@@ -608,10 +612,9 @@ func (s *Server) getChordProxy() (*httputil.ReverseProxy, string) {
 	}
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		// Rewrite Chord's CSP script-src origin from the internal Chord port to the unified PiG Roam origin ('self')
-		// so browsers loading /_chord/web/* via the PiG Roam server pass CSP cleanly.
+		// and strip the internal ws://127.0.0.1:<port> from connect-src so browsers use 'self' cleanly.
 		if csp := resp.Header.Get("Content-Security-Policy"); csp != "" {
-			csp = strings.ReplaceAll(csp, targetStr+"/_chord/web/", "'self'")
-			resp.Header.Set("Content-Security-Policy", csp)
+			resp.Header.Set("Content-Security-Policy", rewriteChordProxyCSP(csp, targetStr))
 		}
 		// A browser closes a socket that accepts none of the protocols it offered. Upstream's WebSocket server accepts the
 		// first offered; the plugin host names none. Only the link's own name is ever repeated: the other one is a sign-in.
@@ -633,6 +636,14 @@ func (s *Server) getChordProxy() (*httputil.ReverseProxy, string) {
 	s.proxyURL = targetStr
 	s.chordProxy = proxy
 	return proxy, targetStr
+}
+
+func rewriteChordProxyCSP(csp, targetStr string) string {
+	csp = strings.ReplaceAll(csp, targetStr+"/_chord/web/", "'self'")
+	wsTarget := strings.Replace(targetStr, "http", "ws", 1)
+	csp = strings.ReplaceAll(csp, " "+wsTarget, "")
+	csp = strings.ReplaceAll(csp, wsTarget, "")
+	return csp
 }
 
 func (s *Server) serveProxy(proxy *httputil.ReverseProxy, w http.ResponseWriter, r *http.Request) {
@@ -1638,13 +1649,8 @@ func (s *Server) handleDurableConversationEntries(w http.ResponseWriter, r *http
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		// Asked first: a run that ends in between has saved its answer by then. What waits to be sent is its writer's, so
-		// only who sees every chat is told.
-		var live *chatState
-		if all {
-			state := s.chatStateOf(conversationKey(convID))
-			live = &state
-		}
+		// Asked first: a run that ends in between has saved its answer by then.
+		live := s.chatStateOf(conversationKey(convID))
 		var entries []runtime.DurableEntryView
 		var err error
 		if all {
@@ -1662,11 +1668,11 @@ func (s *Server) handleDurableConversationEntries(w http.ResponseWriter, r *http
 			s.writeError(w, status, err)
 			return
 		}
-		answer := map[string]any{"conversationId": convID, "entries": entries, "count": len(entries)}
-		if live != nil {
-			answer["live"] = live
-		}
-		writeJSON(w, http.StatusOK, answer)
+		s.nameWriters(entries, reader)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"conversationId": convID, "entries": entries, "count": len(entries), "live": live,
+			"canSend": all || s.sharedAccess(ctx, r, convID) >= runtime.MaySend,
+		})
 	case http.MethodPost:
 		var req struct {
 			Role string `json:"role"`

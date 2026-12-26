@@ -109793,6 +109793,17 @@
       "shapeHash": "sha256:7d508d280c61decf247115e90b8749e71ea5dfc4d0ae712cc664fb5de63b74fe"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/coding/cli#sameExecutableFile",
+      "package": "github.com/Pi-in-Go/PiG/coding/cli",
+      "name": "sameExecutableFile",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(aPath string, aInfo os.FileInfo, bPath string, bInfo os.FileInfo, bHash *string) bool"
+      },
+      "shapeHash": "sha256:bd61c546bb375fac291d9520f374d8be39769c153f9b72cff0c49a356b338660"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/coding/cli#sameGoModule",
       "package": "github.com/Pi-in-Go/PiG/coding/cli",
       "name": "sameGoModule",
@@ -236777,6 +236788,17 @@
       "shapeHash": "sha256:00f45316cb08b3cb0c3b33382915953cbd0ceb56795f86d07c28e18033d108e3"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#backlogEnvelope",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk",
+      "name": "backlogEnvelope",
+      "kind": "type",
+      "exported": false,
+      "shape": {
+        "type": "backlogEnvelope"
+      },
+      "shapeHash": "sha256:1f8cbf466cc3e4567554956488e024949655a1c3432c7b0b36e734d8e6cb2cab"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#bashExecutionToText",
       "package": "github.com/Pi-in-Go/PiG/extensions/sdk",
       "name": "bashExecutionToText",
@@ -238130,15 +238152,15 @@
       "shapeHash": "sha256:cfecdc755116fa71eb3b2bdd3bd35e8bff60ec89238fe389c46963b6e90a69dd"
     },
     {
-      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#conn.enqueue",
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#conn.enqueueSized",
       "package": "github.com/Pi-in-Go/PiG/extensions/sdk",
-      "name": "conn.enqueue",
+      "name": "conn.enqueueSized",
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(env envelope)"
+        "type": "func(env envelope, size int) error"
       },
-      "shapeHash": "sha256:06498c1ea862953c09d886cc90aeb74577e3b252f483ffe07b19cf8012986095"
+      "shapeHash": "sha256:782d4e89420cb91155530a706bb85b0848bdca797352f1f60c18b6b9024c003d"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#conn.finishParentLocked",
@@ -239299,6 +239321,17 @@
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#errBusNotConnected",
       "package": "github.com/Pi-in-Go/PiG/extensions/sdk",
       "name": "errBusNotConnected",
+      "kind": "variable",
+      "exported": false,
+      "shape": {
+        "type": "error"
+      },
+      "shapeHash": "sha256:6320ac68bd22b44fdcc4619eb1bb6166e15ab5fc8e78dbf2401aeda8f9e49a1d"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#errCellBacklogOverflow",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk",
+      "name": "errCellBacklogOverflow",
       "kind": "variable",
       "exported": false,
       "shape": {
@@ -241804,6 +241837,28 @@
       "shapeHash": "sha256:f7e050c9f851ab1a8dfee7bf684f02408092eb4d5e76ae1b7603bc8bfc027212"
     },
     {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#maxCellBacklogBytes",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk",
+      "name": "maxCellBacklogBytes",
+      "kind": "constant",
+      "exported": false,
+      "shape": {
+        "type": "untyped int"
+      },
+      "shapeHash": "sha256:e464e6de3ad35418f6e6dfe34abdf0de696ea4b2b49704e3c41e4184b74f805f"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#maxCellBacklogFrames",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk",
+      "name": "maxCellBacklogFrames",
+      "kind": "constant",
+      "exported": false,
+      "shape": {
+        "type": "untyped int"
+      },
+      "shapeHash": "sha256:e464e6de3ad35418f6e6dfe34abdf0de696ea4b2b49704e3c41e4184b74f805f"
+    },
+    {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#maxSnapshotMembers",
       "package": "github.com/Pi-in-Go/PiG/extensions/sdk",
       "name": "maxSnapshotMembers",
@@ -243361,9 +243416,20 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(err error) bool"
+        "type": "func(err error, discard bool) bool"
       },
-      "shapeHash": "sha256:4a5055322e6f75d7ee10cc59b4814e22cbd33d6a19d2b99d3e00212a527e3abf"
+      "shapeHash": "sha256:eda511d29ec27641adf9e11467f1d6662b038de2ca6eb31f58a04cf187b613a7"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#packedMember.enqueue",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk",
+      "name": "packedMember.enqueue",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(env envelope, size int) error"
+      },
+      "shapeHash": "sha256:782d4e89420cb91155530a706bb85b0848bdca797352f1f60c18b6b9024c003d"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#packedMember.finish",
@@ -243372,9 +243438,20 @@
       "kind": "function",
       "exported": false,
       "shape": {
-        "type": "func(err error)"
+        "type": "func(err error, discard bool)"
       },
-      "shapeHash": "sha256:93a6c6c514b3d04f95e2b5274d3e899928348deef941bd76a022f9ea0f5ed2eb"
+      "shapeHash": "sha256:521bbea105ab8829d08a00f7f1f63b953de8a23aeac0df749fd38f23125d6b3c"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#packedMember.pump",
+      "package": "github.com/Pi-in-Go/PiG/extensions/sdk",
+      "name": "packedMember.pump",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func()"
+      },
+      "shapeHash": "sha256:032e891204f123caf14d3d421fa9728efc3f31299c17e98859c219dccddd74fb"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/extensions/sdk#packedMember.receive",
@@ -308462,6 +308539,17 @@
         "type": "func(dir string, clean bool) string"
       },
       "shapeHash": "sha256:a44705eca8f9e5a3fb73c40b71d4f02bd53b85cc2265c0d3b7b320b1b134ad6b"
+    },
+    {
+      "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#cleanupStandaloneUpdateBackupsForExe",
+      "package": "github.com/Pi-in-Go/PiG/internal/codingagent",
+      "name": "cleanupStandaloneUpdateBackupsForExe",
+      "kind": "function",
+      "exported": false,
+      "shape": {
+        "type": "func(exe string)"
+      },
+      "shapeHash": "sha256:7be6842c416a8b219bda5ea5bd6176e98a1064628888b1db15eecccb31864be4"
     },
     {
       "id": "go:github.com/Pi-in-Go/PiG/internal/codingagent#clearOnShrinkEnv",

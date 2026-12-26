@@ -126,7 +126,8 @@ printf '{"type":"message_end","usage":{"input":120,"output":30,"cacheRead":480}}
 
 	// 3. Test POST /api/chat/background keeps slow run alive after client SSE disconnect.
 	slowBin := t.TempDir()
-	slowPig := "#!/bin/sh\nsleep 0.2\nprintf '{\"type\":\"text_delta\",\"delta\":\"bg-done\"}\\n'\n"
+	goOn := filepath.Join(t.TempDir(), "go")
+	slowPig := "#!/bin/sh\nuntil [ -f '" + goOn + "' ]; do sleep 0.05; done\nprintf '{\"type\":\"text_delta\",\"delta\":\"bg-done\"}\\n'\n"
 	if err := os.WriteFile(filepath.Join(slowBin, "pig"), []byte(slowPig), 0o755); err != nil {
 		t.Fatalf("write slow pig: %v", err)
 	}
@@ -164,6 +165,9 @@ printf '{"type":"message_end","usage":{"input":120,"output":30,"cacheRead":480}}
 	// Disconnect foreground SSE client; background run must continue and finish cleanly!
 	bgCancel()
 	_ = bgResp.Body.Close()
+	if err := os.WriteFile(goOn, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	deadline := time.Now().Add(3 * time.Second)
 	finishedDone := false
@@ -453,4 +457,67 @@ func TestShellBatch27RoutesAndSecurityGuards(t *testing.T) {
 			t.Fatalf("remote unauth %s %s = %d, want 401", tc.method, tc.path, rec2.Code)
 		}
 	}
+}
+
+func TestShellBatch27BackgroundStartupRaceDeterministic(t *testing.T) {
+	c := startTurns(t)
+
+	// Start turn 1 ("held1") and wait until it holds the conversation session lock.
+	turn1Payload, _ := json.Marshal(map[string]any{"harness": "pig", "prompt": "held1", "durableConversationId": c.id})
+	req1, _ := http.NewRequest(http.MethodPost, c.ts.URL+"/api/chat/stream", bytes.NewReader(turn1Payload))
+	req1.Header.Set("Content-Type", "application/json")
+	req1.Header.Set("Origin", c.ts.URL)
+	resp1, err := http.DefaultClient.Do(req1)
+	if err != nil {
+		t.Fatalf("start turn 1: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = os.WriteFile(filepath.Join(c.logs, "held1.go"), []byte("go"), 0o600)
+		_ = resp1.Body.Close()
+	})
+	c.until("turn 1 started", func() bool { return c.started("held1") })
+
+	// Start turn 2 on the same conversation. Its goroutine is blocked in openConversationSession
+	// waiting on turn 1, so turn 2 is guaranteed NOT in Runner.active when headers flush.
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
+	turn2Payload, _ := json.Marshal(map[string]any{"harness": "pig", "prompt": "two", "durableConversationId": c.id})
+	req2, _ := http.NewRequestWithContext(ctx2, http.MethodPost, c.ts.URL+"/api/chat/stream", bytes.NewReader(turn2Payload))
+	req2.Header.Set("Content-Type", "application/json")
+	req2.Header.Set("Origin", c.ts.URL)
+	resp2, err := http.DefaultClient.Do(req2)
+	if err != nil {
+		t.Fatalf("start turn 2: %v", err)
+	}
+	runID2 := resp2.Header.Get("X-Pig-Roam-Run-ID")
+	if runID2 == "" {
+		t.Fatal("missing X-Pig-Roam-Run-ID on turn 2")
+	}
+
+	// Immediately background turn 2 while it is still pending (never 404).
+	code, bgOut := doSameOriginJSON(t, c.ts, http.MethodPost, "/api/chat/background", map[string]any{"runId": runID2})
+	if code != http.StatusOK || bgOut["ok"] != true {
+		t.Fatalf("POST /api/chat/background on pending run = %d: %v", code, bgOut)
+	}
+	cancel2()
+	_ = resp2.Body.Close()
+
+	// Release turn 1 and verify turn 2 runs to completion while preserving backgrounded=true.
+	if err := os.WriteFile(filepath.Join(c.logs, "held1.go"), []byte("go"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp1.Body)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, runsOut := doSameOriginJSON(t, c.ts, http.MethodGet, "/api/runs", nil)
+		runs, _ := runsOut["runs"].([]any)
+		for _, item := range runs {
+			rm, _ := item.(map[string]any)
+			if rm != nil && rm["id"] == runID2 && rm["status"] == "done" && rm["backgrounded"] == true {
+				return
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("pending backgrounded run %s did not finish with status=done and backgrounded=true", runID2)
 }

@@ -26,6 +26,9 @@ function pathsEqual(left, right) {
   return getPathComparisonKey(left) === getPathComparisonKey(right);
 }
 
+// How long the generations of a lost host may take to stop their handlers before the process ends anyway. Runtime.serve gives handlers one second of it.
+const LOST_HOST_DRAIN_MS = 2000;
+
 export class Generations {
   // expected is the number of admissions the host owes a fresh process before it may go idle: a Node cell's manifest length.
   constructor(expected = 0) {
@@ -44,6 +47,17 @@ export class Generations {
     this.running = new Set();
     this.close = () => {};
     this.input = undefined;
+    this.connected = 0;
+    this.connectionLost = false;
+    this.inputEnded = false;
+  }
+
+  // pig additive (D19): the host keeps this process's stdin open for its whole life, so stdin at its end and every connection closed, one of them without a shutdown frame, mean that the host died without stopping this process (a SIGKILL, a crash). Pi's extensions live in Pi's process and die with it. Here the closed connections abort what runs, which lets a tool stop a child process, and then the process ends whatever timers, sockets or children its extensions still hold.
+  endWithLostHost() {
+    if (!this.inputEnded || !this.connectionLost || this.connected > 0) return;
+    this.connectionLost = false;
+    setTimeout(() => process.exit(), LOST_HOST_DRAIN_MS);
+    void Promise.allSettled([...this.running]).then(() => process.exit());
   }
 
   // The control channel keeps the event loop alive only while the process waits for an admission: before its manifest members have all arrived, and while parked for a replacement Session. Otherwise the runtime's own connections decide when the loop drains, which quit handling after RPC input ends depends on.
@@ -115,13 +129,26 @@ export class Generations {
     process.env.PIG_EXT_SOCKET = socket;
     this.live++;
     this.loaded++;
+    this.connected++;
+    let connected = true;
+    const disconnected = () => {
+      if (connected) this.connected--;
+      connected = false;
+    };
+    runtime.onConnectionLost = () => {
+      disconnected();
+      this.connectionLost = true;
+      this.endWithLostHost();
+    };
     const run = runWithRuntime(runtime, () => runtime.run()).catch((error) => {
       if (isHostCancellation(error)) return;
       console.error(`extension "${runtime.name}" runtime failed: ${error?.stack || error}`);
       process.exitCode = 1;
     }).finally(() => {
+      disconnected();
       this.running.delete(run);
       this.live--;
+      this.endWithLostHost();
       this.settle();
     });
     this.running.add(run);
@@ -129,8 +156,9 @@ export class Generations {
   }
 
   // The process ends when every generation has ended and the host has not parked it for a replacement Session, as it did before the process outlived a factory call.
+  // When a connection was lost before stdin ended, keep input open and un-destroyed so it can still observe EOF and trigger endWithLostHost().
   settle() {
-    if (this.live === 0 && this.loading === 0 && this.admitted >= this.expected && !this.parked) this.close();
+    if (this.live === 0 && this.loading === 0 && this.admitted >= this.expected && !this.parked && (!this.connectionLost || this.inputEnded)) this.close();
   }
 
   // A park line names a socket the host listens on. Connecting to it tells the host that the process holds itself open, so the host may then retire its last generation.
@@ -150,6 +178,10 @@ export class Generations {
     const lines = createInterface({ input, crlfDelay: Infinity });
     this.close = () => { lines.close(); input.destroy?.(); };
     this.input = input;
+    input.once?.("end", () => {
+      this.inputEnded = true;
+      this.endWithLostHost();
+    });
     this.holdInput();
     for await (const line of lines) {
       const [op, encodedName, encodedSocket, encodedEntry, encodedCwd, reload, encodedGroup, batch] = line.split("\t");

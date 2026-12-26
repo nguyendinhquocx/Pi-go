@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -274,6 +277,7 @@ func (s *Server) handleThingsWhoMay(w http.ResponseWriter, r *http.Request) {
 			writeThingsError(w, err)
 			return
 		}
+		s.cancelRevokedRuns(r.Context())
 		snap, err := s.cfg.Runtime.GetWhoMay(caller, ws, th, 50)
 		if err != nil {
 			writeThingsError(w, err)
@@ -347,6 +351,7 @@ func (s *Server) handleThingsPeople(w http.ResponseWriter, r *http.Request) {
 			}
 			err = world.TakeOut(caller, ws, req.Party)
 			if err == nil && len(affected) > 0 {
+				s.cancelRevokedRuns(r.Context(), affected...)
 				revCtx, revCancel := context.WithTimeout(r.Context(), 5*time.Second)
 				defer revCancel()
 				for _, pid := range affected {
@@ -360,6 +365,9 @@ func (s *Server) handleThingsPeople(w http.ResponseWriter, r *http.Request) {
 			}
 		case "putGuestsBack":
 			err = world.PutGuestsBack(caller, ws)
+			if err == nil {
+				s.cancelRevokedRuns(r.Context())
+			}
 		default:
 			writeJSONError(w, http.StatusBadRequest, "action must be putIn, takeOut, or putGuestsBack")
 			return
@@ -594,6 +602,7 @@ func (s *Server) handleThingsGroups(w http.ResponseWriter, r *http.Request) {
 				writeThingsError(w, err)
 				return
 			}
+			s.cancelRevokedRuns(r.Context(), pid)
 			if !world.PersonHasAnyPresence(pid) {
 				revCtx, revCancel := context.WithTimeout(r.Context(), 5*time.Second)
 				revErr := s.cfg.Runtime.RevokeAllSignInsOf(revCtx, pid)
@@ -724,14 +733,75 @@ func (s *Server) handleThingsInvites(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// InvitePath already ends with "/" (/_p4/sign-in/invite/).
+		inviteURL, isLoopback := s.resolveInviteURL(r, signin.InvitePath+"#"+link)
 		writeJSON(w, http.StatusCreated, map[string]any{
-			"ok":   true,
-			"url":  signin.InvitePath + "#" + link,
-			"note": note,
+			"ok":       true,
+			"url":      inviteURL,
+			"note":     note,
+			"loopback": isLoopback,
 		})
 	default:
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
+}
+
+func isLoopbackHostname(host string) bool {
+	h := strings.TrimSpace(host)
+	if h == "" {
+		return true
+	}
+	if strings.Contains(h, ":") && !strings.HasPrefix(h, "[") {
+		if split, _, err := net.SplitHostPort(h); err == nil {
+			h = split
+		}
+	}
+	h = strings.Trim(h, "[]")
+	if strings.EqualFold(h, "localhost") || strings.HasSuffix(strings.ToLower(h), ".localhost") {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		return ip.IsLoopback()
+	}
+	return false
+}
+
+// parsePublicBaseURL validates a configured public base URL. It accepts only
+// http/https URLs with a non-empty host and no userinfo, query, or fragment so
+// invite secrets remain solely in the fragment.
+func parsePublicBaseURL(raw string) (base string, loopback bool, ok bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", false, false
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return "", false, false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", false, false
+	}
+	if u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return "", false, false
+	}
+	cleanPath := strings.TrimRight(u.Path, "/")
+	return u.Scheme + "://" + u.Host + cleanPath, isLoopbackHostname(u.Hostname()), true
+}
+
+// resolveInviteURL turns a relative invite path into a reachable URL when a
+// validated public base URL is configured (Config.PublicURL or
+// PIG_ROAM_PUBLIC_URL). Spoofable forwarded headers are intentionally ignored.
+func (s *Server) resolveInviteURL(r *http.Request, relative string) (string, bool) {
+	configured := ""
+	if s != nil {
+		configured = strings.TrimSpace(s.cfg.PublicURL)
+	}
+	if configured == "" {
+		configured = strings.TrimSpace(os.Getenv("PIG_ROAM_PUBLIC_URL"))
+	}
+	if base, loopback, ok := parsePublicBaseURL(configured); ok {
+		return base + relative, loopback
+	}
+	return relative, isLoopbackHostname(r.Host)
 }
 
 // handleThingsPicker serves GET /api/things/picker?workspace=&purpose=people|inviteGroup|agents&query=

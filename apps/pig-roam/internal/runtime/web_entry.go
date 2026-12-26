@@ -3085,7 +3085,7 @@ export interface ChatMessage {
   role: "user" | "assistant" | "system";
   content: string;
   /** The session whose agent wrote a user message; none: a person. */
-  sender?: { session: string; name: string };
+  sender?: { session?: string; person?: string; name: string };
   harness?: string;
   timestamp: string;
   streaming?: boolean;
@@ -3399,6 +3399,7 @@ export interface PiGRoamShell {
   removeProject(path: string): Promise<void>;
   connectProvider(secretKey: string, apiKey: string): Promise<void>;
   reloadServer(): Promise<any>;
+  inviteLink(url: string, note?: string): HTMLElement[];
   createRemoteInvite(opts?: { workspace?: string; role?: "member" | "guest"; uses?: "one" | "several"; note?: string; expiresMs?: number; group?: string }): Promise<{ invite: any; url: string }>;
   cancelRemoteInvite(id: string): Promise<void>;
   listRemoteInvites(workspace?: string): Promise<any[]>;
@@ -8161,6 +8162,100 @@ export function openWhoMaySheet(workspace: string, thing: string, title: string,
 }
 
 // Upstream: apps/p4/plugins/things/invite-dialog.tsx:28-190 (Invite dialog + GroupField PartyPicker).
+/** A new invite's link as another device can open it, with what copies it, and where to say this computer's address. */
+export function inviteLink(url: string, note = ""): HTMLElement[] {
+  const INVITE_BASE_KEY = "pig-roam.invite.publicUrl";
+  const isLoopbackUrl = (raw: string): boolean => {
+    try {
+      const h = new URL(raw).hostname.toLowerCase();
+      return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]" || h.endsWith(".localhost");
+    } catch {
+      return false;
+    }
+  };
+  const parseValidPublicBase = (raw: string): string | null => {
+    const trimmed = raw.trim();
+    if (!trimmed) return "";
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+      if (!parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+      const cleanPath = parsed.pathname.replace(/\/+$/, "");
+      return parsed.origin + cleanPath;
+    } catch {
+      return null;
+    }
+  };
+  const computeInviteUrl = (overrideBase: string): { url: string; invalidBase: boolean } => {
+    const validBase = parseValidPublicBase(overrideBase);
+    if (validBase === null) {
+      return { url: new URL(url, window.location.origin).href, invalidBase: true };
+    }
+    if (validBase) {
+      const resolved = new URL(url, window.location.origin);
+      return { url: validBase + resolved.pathname + resolved.hash, invalidBase: false };
+    }
+    return { url: new URL(url, window.location.origin).href, invalidBase: false };
+  };
+  let savedBase = "";
+  try { savedBase = localStorage.getItem(INVITE_BASE_KEY) || ""; } catch {}
+  let fullUrl = computeInviteUrl(savedBase).url;
+  const lbl = document.createElement("p");
+  lbl.dataset.thingsInviteFor = "";
+  lbl.textContent = note ? ("Invite link for " + note) : "Invite link";
+  const urlInput = document.createElement("input");
+  urlInput.type = "text";
+  urlInput.readOnly = true;
+  urlInput.className = "pg-form-input";
+  urlInput.dataset.thingsInviteUrl = "";
+  urlInput.value = fullUrl;
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "pg-btn-secondary";
+  copyBtn.dataset.thingsInviteCopy = "";
+  copyBtn.textContent = "Copy";
+  copyBtn.onclick = () => { void navigator.clipboard?.writeText(urlInput.value).catch(() => {}); };
+  const loopbackWarn = document.createElement("p");
+  loopbackWarn.className = "pg-muted";
+  loopbackWarn.dataset.thingsInviteLoopback = "";
+  const baseInput = document.createElement("input");
+  baseInput.type = "url";
+  baseInput.className = "pg-form-input";
+  baseInput.dataset.thingsInviteBase = "";
+  baseInput.placeholder = "https://your-host.tailnet.ts.net or http://192.168.x.x:port";
+  baseInput.value = savedBase;
+  const syncInviteDisplay = () => {
+    const computed = computeInviteUrl(baseInput.value);
+    fullUrl = computed.url;
+    urlInput.value = fullUrl;
+    const local = isLoopbackUrl(fullUrl);
+    if (computed.invalidBase) {
+      loopbackWarn.textContent = "Enter a valid http:// or https:// base URL without credentials, query, or #fragment.";
+      loopbackWarn.hidden = false;
+      baseInput.hidden = false;
+      return;
+    }
+    if (local) {
+      loopbackWarn.textContent = "This link points to localhost and won't work from another device. Enter a reachable URL below (and ensure PiG Roam is reachable there, e.g. via --allow-remote, Tailscale, or a reverse proxy) or set PIG_ROAM_PUBLIC_URL:";
+      loopbackWarn.hidden = false;
+      baseInput.hidden = false;
+      return;
+    }
+    loopbackWarn.hidden = true;
+    baseInput.hidden = !baseInput.value.trim();
+  };
+  baseInput.oninput = () => {
+    try {
+      const validBase = parseValidPublicBase(baseInput.value);
+      if (validBase) localStorage.setItem(INVITE_BASE_KEY, validBase);
+      else if (!baseInput.value.trim()) localStorage.removeItem(INVITE_BASE_KEY);
+    } catch {}
+    syncInviteDisplay();
+  };
+  syncInviteDisplay();
+  return [lbl, urlInput, copyBtn, loopbackWarn, baseInput];
+}
+
 export function openInviteSheet(workspace: string, workspaceName: string, triggerEl?: HTMLElement | null): void {
   const wrap = document.createElement("div");
   wrap.className = "pg-things-fields";
@@ -8183,6 +8278,9 @@ export function openInviteSheet(workspace: string, workspaceName: string, trigge
   roleSel.className = "pg-form-input";
   roleSel.append(new Option("Member", "member"), new Option("Guest", "guest"));
   roleSel.onchange = () => { role = roleSel.value === "guest" ? "guest" : "member"; guestsOut = false; syncBtn(); };
+  const roleNote = document.createElement("p");
+  roleNote.className = "pg-muted";
+  roleNote.dataset.thingsInviteMay = "";
 
   const usesSel = document.createElement("select");
   usesSel.className = "pg-form-input";
@@ -8237,6 +8335,9 @@ export function openInviteSheet(workspace: string, workspaceName: string, trigge
   goBtn.dataset.thingsInviteGo = "";
   const syncBtn = () => {
     guestsNotice.hidden = !(guestsOut && role === "guest");
+    roleNote.textContent = role === "guest"
+      ? "A guest reads the chats here."
+      : "A member reads the chats here and sends to their agents, which work on this computer as you.";
     goBtn.textContent = guestsOut && role === "guest" ? "Put Guests back and make the link" : "Make link";
     goBtn.disabled = pending;
   };
@@ -8265,24 +8366,7 @@ export function openInviteSheet(workspace: string, workspaceName: string, trigge
           group: chosenGroup ? chosenGroup.group : "",
         }),
       });
-      const fullUrl = new URL(res.url, window.location.origin).href;
-      outBox.replaceChildren();
-      const lbl = document.createElement("p");
-      lbl.dataset.thingsInviteFor = "";
-      lbl.textContent = res.note ? ("Invite link for " + res.note) : "Invite link";
-      const urlInput = document.createElement("input");
-      urlInput.type = "text";
-      urlInput.readOnly = true;
-      urlInput.className = "pg-form-input";
-      urlInput.dataset.thingsInviteUrl = "";
-      urlInput.value = fullUrl;
-      const copyBtn = document.createElement("button");
-      copyBtn.type = "button";
-      copyBtn.className = "pg-btn-secondary";
-      copyBtn.dataset.thingsInviteCopy = "";
-      copyBtn.textContent = "Copy";
-      copyBtn.onclick = () => { void navigator.clipboard?.writeText(fullUrl).catch(() => {}); };
-      outBox.append(lbl, urlInput, copyBtn);
+      outBox.replaceChildren(...inviteLink(res.url, res.note));
       outBox.hidden = false;
     } catch (e: any) {
       if (role === "guest" && String(e?.message || "").toLowerCase().includes("guests")) {
@@ -8296,7 +8380,7 @@ export function openInviteSheet(workspace: string, workspaceName: string, trigge
     }
   };
 
-  wrap.append(noteInput, roleSel, usesSel, daysSel, groupBox, guestsNotice, errHandle.el, goBtn, outBox);
+  wrap.append(noteInput, roleSel, roleNote, usesSel, daysSel, groupBox, guestsNotice, errHandle.el, goBtn, outBox);
   openSheetFrame({ title: "Invite to " + (workspaceName || "PiG Roam"), children: wrap, triggerEl, onClose: () => groupPicker.dispose() });
 }
 
@@ -11976,9 +12060,9 @@ function createPiGRoamShell(): PiGRoamShell & {
     };
   }
 
-  // Changes the messages of the newest run, also while the page shows another chat.
+  // Changes the messages of a run, updating live shell state only while it is the active run shown on screen.
   function changeRun(mine: NonNullable<typeof live>, change: (prev: ShellState) => Partial<ShellState>) {
-    if (live !== mine || showsLive(state.messages)) return setState(change);
+    if (live === mine && showsLive(state.messages)) return setState(change);
     mine.messages = change({ ...state, messages: mine.messages }).messages ?? mine.messages;
   }
 
@@ -12024,6 +12108,10 @@ function createPiGRoamShell(): PiGRoamShell & {
     }
     if (state.theme !== prev.theme && state.activeSkin) {
       applyActiveSkinVisuals();
+    }
+    if (state.activeDurableId !== prev.activeDurableId) {
+      if (state.activeDurableId !== loadedDurableId) loadedDurableId = null;
+      watchChat();
     }
     const routeChanged = state.activeRoute !== prev.activeRoute;
     const harnessNoticeChanged = state.missingHarness !== prev.missingHarness ||
@@ -12370,21 +12458,58 @@ function createPiGRoamShell(): PiGRoamShell & {
   let library: Promise<any> | null = null;
   let runningLibrary: any = null;
   let librarySync: Promise<void> = Promise.resolve();
+  let libraryStyle: HTMLLinkElement | null = null;
+  let libraryHolder: HTMLElement | null = null;
+  let clearLibraryActions: (() => void) | null = null;
+
+  function removePluginLibraryDOM() {
+    clearLibraryActions?.();
+    clearLibraryActions = null;
+    for (const lent of lentPlaces) lent.end = undefined;
+    libraryStyle?.remove();
+    libraryStyle = null;
+    libraryHolder?.remove();
+    libraryHolder = null;
+    document.getElementById("pig-roam-plugins")?.remove();
+  }
 
   function startPluginLibrary(): Promise<any> {
-    const style = document.createElement("link");
-    style.rel = "stylesheet";
-    style.href = "/_p4/plugin-library/style.css";
-    document.head.prepend(style);
+    if (!libraryStyle || !libraryStyle.isConnected) {
+      const style = document.createElement("link");
+      style.rel = "stylesheet";
+      style.href = "/_p4/plugin-library/style.css";
+      document.head.prepend(style);
+      libraryStyle = style;
+    }
     return loadScriptTag("/_p4/plugin-library/library.js").then(async () => {
-      const holder = document.createElement("div");
-      holder.id = "pig-roam-plugins";
-      document.body.append(holder);
+      let holder = libraryHolder && libraryHolder.isConnected ? libraryHolder : document.getElementById("pig-roam-plugins");
+      if (!holder) {
+        holder = document.createElement("div");
+        holder.id = "pig-roam-plugins";
+        document.body.append(holder);
+      }
+      libraryHolder = holder;
       let actions: Array<() => void> = [];
+      clearLibraryActions = () => {
+        for (const end of actions.splice(0)) end();
+      };
       const token = () => readSignInToken();
+      const closedSocket = () => ({
+        readyState: 3,
+        addEventListener() {},
+        removeEventListener() {},
+        send() {},
+        close() {},
+      });
       runningLibrary = await (globalThis as any).pigRoamPluginLibrary.start(holder, {
-        connect: () => new WebSocket(location.origin.replace(/^http/, "ws") + "/chord", ["p4", "p4.token." + token()]),
-        signedIn: async () => (await fetch("/_p4/signed-in").catch(() => undefined))?.status !== 401,
+        connect: () => state.isOwner === false
+          ? closedSocket()
+          : new WebSocket(location.origin.replace(/^http/, "ws") + "/chord", ["p4", "p4.token." + token()]),
+        signedIn: async () => {
+          if (state.isOwner === false) return false;
+          const probe = await fetch("/_p4/signed-in").catch(() => undefined);
+          return Boolean(probe && probe.status !== 401 && probe.headers?.get("X-Pig-Roam-Access") !== "shared") && state.isOwner !== false;
+        },
         failed: (plugin: string, message: string) => {
           console.error("[pig-roam] plugin " + plugin + " failed in the page:", message);
         },
@@ -12401,14 +12526,30 @@ function createPiGRoamShell(): PiGRoamShell & {
   // One after another, each with the plugins on at its turn: a replaced plugin leaves and joins in one step.
   function syncPluginLibrary(): Promise<void> {
     librarySync = librarySync.then(async () => {
-      if (!library && libraryPlugins.size === 0) return;
+      if (!library && libraryPlugins.size === 0) {
+        removePluginLibraryDOM();
+        return;
+      }
       library ??= startPluginLibrary();
       try {
         const running = await library;
+        if (libraryPlugins.size === 0) {
+          try {
+            await running?.stop?.();
+          } finally {
+            runningLibrary = null;
+            library = null;
+            removePluginLibraryDOM();
+          }
+          return;
+        }
         await running.sync(Array.from(libraryPlugins.values()));
       } catch (err) {
         console.error("[pig-roam] the plugin library did not start:", err);
-        if (!runningLibrary) library = null;
+        if (!runningLibrary) {
+          library = null;
+          if (libraryPlugins.size === 0) removePluginLibraryDOM();
+        }
       }
     });
     return librarySync;
@@ -12574,11 +12715,12 @@ function createPiGRoamShell(): PiGRoamShell & {
 
   // These two gate what the person may do and sees, so they do not wait for the slower lists.
   async function refreshPersonal(refresh: number) {
-    // A slow refresh must not undo a preference changed since it started.
+    // A slow refresh must not undo a preference changed since it started, nor apply another chat's permissions.
     const writesAtRefresh = preferenceWrites;
+    const requestedConversation = state.activeDurableId;
     const [prefsRes, permsRes] = await Promise.all([
       writesAtRefresh.then(readPreferences).catch(() => null),
-      apiFetch<any>("/api/session/permissions").catch(() => null),
+      apiFetch<any>("/api/session/permissions" + (requestedConversation ? "?conversationId=" + encodeURIComponent(requestedConversation) : "")).catch(() => null),
     ]);
     if (refresh !== refreshes) return;
     const patch: Partial<ShellState> = {};
@@ -12591,7 +12733,7 @@ function createPiGRoamShell(): PiGRoamShell & {
       if (!localeRead) followLocale(prefsRes.locale);
       localeRead = true;
     }
-    if (permsRes && typeof permsRes.canSend === "boolean") {
+    if (state.activeDurableId === requestedConversation && permsRes && typeof permsRes.canSend === "boolean") {
       patch.canSend = permsRes.canSend;
       if (typeof permsRes.isOwner === "boolean") patch.isOwner = permsRes.isOwner;
     }
@@ -12601,6 +12743,7 @@ function createPiGRoamShell(): PiGRoamShell & {
   async function runRefresh(refresh: number): Promise<void> {
     try {
       const personal = refreshPersonal(refresh);
+      watchChat();
       if (state.isOwner === false) {
         await Promise.all([personal, refreshDurableConversations().catch(() => [])]);
         return;
@@ -12852,6 +12995,7 @@ function createPiGRoamShell(): PiGRoamShell & {
         if (runId) await postStop(runId);
         return;
       }
+      if (runId) followed.add(runId);
       if (runId && run === runs) setState({ activeRunId: runId });
       if (!res.ok || !res.body) {
         // Nothing was sent, and the run asked for is over: its answer is saved.
@@ -12867,7 +13011,6 @@ function createPiGRoamShell(): PiGRoamShell & {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
-      let streamError = "";
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -13085,7 +13228,6 @@ function createPiGRoamShell(): PiGRoamShell & {
               continue;
             }
             const deltaText = ev.text ?? ev.delta ?? ev.content ?? ev.error ?? "";
-            if (ev.type === "error") streamError = String(deltaText || "Stream failed");
             if (deltaText) {
               update((prev) => ({
                 messages: prev.messages.map((m) =>
@@ -13105,21 +13247,27 @@ function createPiGRoamShell(): PiGRoamShell & {
           } catch (_) {}
         }
       }
-      if (streamError && opts?.rejectOnFailure) throw new Error(streamError);
     } catch (err: any) {
       if (err?.name === "AbortError") next = null;
       else if (runId && !over && canRejoin(mine, run, cuts)) cut = true;
       else if (!missed) {
-        update((prev) => ({
-          messages: prev.messages.map((m) =>
-            m.id === asstId
-              ? { ...m, kind: "error", error: m.error || String(err?.message || err), content: m.content || ("Error: " + (err?.message || err)) }
-              : m
-          ),
-        }));
-        // The transcript owns its draft. Legacy fire-and-forget skins only
-        // consume the error row, so do not reject their promises.
-        if (opts?.rejectOnFailure) failure = err;
+        // The transcript owns its draft, and takes the message back only when no run has it: a run the server started
+        // keeps its message in the chat, however it ends. Legacy fire-and-forget skins only consume the error row, so do
+        // not reject their promises.
+        if (opts?.rejectOnFailure && !runId) {
+          update((prev) => ({
+            messages: prev.messages.filter((m) => m.id !== mine.first && m.id !== asstId),
+          }));
+          failure = err;
+        } else {
+          update((prev) => ({
+            messages: prev.messages.map((m) =>
+              m.id === asstId
+                ? { ...m, kind: "error", error: m.error || String(err?.message || err), content: m.content || ("Error: " + (err?.message || err)) }
+                : m
+            ),
+          }));
+        }
       }
     } finally {
       if (abortController === controller) abortController = null;
@@ -13494,7 +13642,93 @@ function createPiGRoamShell(): PiGRoamShell & {
     return false;
   }
 
-  async function selectDurableConversation(convOrId: DurableConversation | string) {
+  // The runs this page showed, so that one that ends is not news to it.
+  const followed = new Set<string>();
+  let watched: { id: string; stop: AbortController; known: string; ready: boolean } | null = null;
+  // Durable conversation most recently loaded cleanly, so tab-hide/show keeps knowing it was shown.
+  let loadedDurableId: string | null = null;
+  const nameRuns = (line: any) => (line?.runId || "") + " " + (line?.lastRunId || "");
+
+  // Whoever may read a chat sees what others do in it: the server tells of every run there, and one that this page does
+  // not show is loaded. A page out of sight asks again when it is looked at.
+  function watchChat() {
+    const id = document.hidden ? "" : state.activeDurableId || "";
+    if ((watched?.id ?? "") === id) return;
+    watched?.stop.abort();
+    watched = null;
+    if (!id) {
+      if (state.isOwner === false && !state.activeDurableId && state.canSend) setState({ canSend: false });
+      return;
+    }
+    const mine = (watched = { id, stop: new AbortController(), known: "", ready: loadedDurableId === id });
+    void (async () => {
+      let line: any;
+      let queueShown = false;
+      const show = () => {
+        if (watched !== mine || !line || state.loadingSession || (live && !live.done && live.id === id)) return;
+        if (!queueShown) {
+          queueShown = true; // before it is: this runs with every change of the page
+          showQueue(id, { ...line, rev: line.rev || queueRev });
+        }
+        if (nameRuns(line) === mine.known) return;
+        mine.known = nameRuns(line);
+        if (line.runId ? !followed.has(line.runId) : Boolean(line.lastRunId && !followed.has(line.lastRunId))) {
+          void selectDurableConversation(id, true);
+        }
+      };
+      const onStop = () => listeners.delete(show);
+      mine.stop.signal.addEventListener("abort", onStop, { once: true });
+      listeners.add(show);
+      try {
+        for (let wait = 1000; watched === mine && !mine.stop.signal.aborted; wait = Math.min(wait * 2, 30000)) {
+          try {
+            const res = await authFetch("/api/durable/conversations/" + encodeURIComponent(id) + "/live", { signal: mine.stop.signal });
+            if (res.status === 401 || res.status === 403 || res.status === 404) {
+              // No longer shared: the chat says so itself.
+              if (watched === mine && (mine.ready || mine.known)) void selectDurableConversation(id);
+              break;
+            }
+            if (res.ok && res.body) {
+              const reader = res.body.getReader();
+              const decoder = new TextDecoder();
+              let buf = "";
+              for (let part = await reader.read(); !part.done; part = await reader.read()) {
+                buf += decoder.decode(part.value, { stream: true });
+                const frames = buf.split("\n\n");
+                buf = frames.pop() || "";
+                for (const frame of frames) {
+                  const data = frame.split("\n").find((l) => l.startsWith("data:"));
+                  if (!data) continue;
+                  line = JSON.parse(data.slice(5));
+                  queueShown = false;
+                  wait = 1000;
+                  show();
+                }
+              }
+            }
+          } catch {}
+          if (watched !== mine || mine.stop.signal.aborted) break;
+          await new Promise<void>((done) => {
+            const onAbort = () => {
+              clearTimeout(timer);
+              done();
+            };
+            const timer = setTimeout(() => {
+              mine.stop.signal.removeEventListener("abort", onAbort);
+              done();
+            }, wait);
+            mine.stop.signal.addEventListener("abort", onAbort, { once: true });
+          });
+        }
+      } finally {
+        mine.stop.signal.removeEventListener("abort", onStop);
+        listeners.delete(show);
+      }
+    })();
+  }
+
+  // quiet loads the open chat again without taking what it shows away meanwhile.
+  async function selectDurableConversation(convOrId: DurableConversation | string, quiet = false) {
     const id = typeof convOrId === "string" ? convOrId : convOrId.id;
     if (!id) return;
     const listed = () => state.durableConversations.find((c) => c.id === id);
@@ -13510,16 +13744,18 @@ function createPiGRoamShell(): PiGRoamShell & {
     const listing = existing ? null : refreshDurableConversations();
     const picks = modelPicks;
     const open = ++sessionOpens;
-    pickedModel = "";
-    setState({
-      activeDurableId: id,
-      activeSessionId: id,
-      activeSessionPath: null,
-      ...about(),
-      loadingSession: true,
-      activeRoute: "coding",
-    });
-    window.dispatchEvent(new CustomEvent("pig-roam:session-loading", { detail: { id } }));
+    if (!quiet) {
+      pickedModel = "";
+      setState({
+        activeDurableId: id,
+        activeSessionId: id,
+        activeSessionPath: null,
+        ...about(),
+        loadingSession: true,
+        activeRoute: "coding",
+      });
+      window.dispatchEvent(new CustomEvent("pig-roam:session-loading", { detail: { id } }));
+    }
     let entries: any[] = [];
     let line: any;
     let loadStatus: "ready" | "denied" | "missing" = "ready";
@@ -13528,11 +13764,16 @@ function createPiGRoamShell(): PiGRoamShell & {
       if (Array.isArray(res?.entries)) {
         entries = res.entries;
         line = res.live;
+        if (typeof res.canSend === "boolean" && state.activeDurableId === id) setState({ canSend: res.canSend });
       }
     } catch (err: any) {
       const status = typeof err?.status === "number" ? err.status : 0;
       if (status === 401 || status === 403) loadStatus = "denied";
       else if (status === 404) loadStatus = "missing";
+      else if (quiet) {
+        if (watched?.id === id) watched.known = ""; // what is shown stays, until the next change
+        return;
+      }
       console.error("[pig-roam] failed to load durable entries:", err);
     }
     if (listing) {
@@ -13558,6 +13799,19 @@ function createPiGRoamShell(): PiGRoamShell & {
       harness: String(e.harness || state.activeHarness || "pig"),
       timestamp: e.timestamp ? String(e.timestamp) : "",
     }));
+    if (loadStatus === "ready") {
+      loadedDurableId = id;
+      if (watched?.id === id) {
+        watched.ready = true;
+        watched.known = nameRuns(line);
+      }
+    } else {
+      if (loadedDurableId === id) loadedDurableId = null;
+      if (watched?.id === id) {
+        watched.ready = false;
+        watched.known = "";
+      }
+    }
     const details = listing ? about() : {};
     const title = details.activeSessionTitle || state.activeSessionTitle || "";
     setState({
@@ -16130,6 +16384,7 @@ function createPiGRoamShell(): PiGRoamShell & {
     loadPluginFacet: (pluginName: string, digest: string, factory: any) => void;
     syncWebScripts: (set?: WebScriptSet | null) => Promise<void>;
     checkWebScripts: () => Promise<void>;
+    watchChat: () => void;
     lendPluginPlace: (el: HTMLElement, place: PluginPlace) => () => void;
     mount: (root: HTMLElement) => void;
   } = {
@@ -16201,6 +16456,7 @@ function createPiGRoamShell(): PiGRoamShell & {
     connectProvider,
     reloadServer,
     createRemoteInvite,
+    inviteLink: roamWebAPI.inviteLink,
     cancelRemoteInvite,
     listRemoteInvites,
     getMcpServers,
@@ -16253,6 +16509,7 @@ function createPiGRoamShell(): PiGRoamShell & {
     loadPluginFacet,
     syncWebScripts,
     checkWebScripts,
+    watchChat,
     lendPluginPlace,
     mount(root: HTMLElement) {
       if (!rootEl) followHostGeometry();
@@ -16512,7 +16769,7 @@ async function boot() {
   });
   // Poll runtime status lightly so CLI "pig-roam apply" hot-reloads open browser tabs.
   setInterval(() => { void shell.checkWebScripts(); }, 3000);
-  document.addEventListener("visibilitychange", () => { void shell.checkWebScripts(); });
+  document.addEventListener("visibilitychange", () => { void shell.checkWebScripts(); shell.watchChat(); });
 }
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", boot, { once: true });
