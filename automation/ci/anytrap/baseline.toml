@@ -355,9 +355,9 @@ count = 1
 
 [[hit]]
 file = "coding/extension/host/inproc/runner.go"
-func = "coerceResult"
+func = "coerceRawResult"
 call = "json.Unmarshal"
-dest = "*T"
+dest = "any"
 count = 1
 
 [[hit]]
@@ -376,14 +376,14 @@ count = 1
 
 [[hit]]
 file = "coding/extension/host/inproc/runner.go"
-func = "typedDetails"
+func = "losslessDecode"
 call = "json.Unmarshal"
-dest = "*T"
+dest = "any"
 count = 1
 
 [[hit]]
 file = "coding/extension/host/inproc/runner.go"
-func = "typedDetails"
+func = "losslessDecode"
 call = "json.Unmarshal"
 dest = "*any"
 count = 2
@@ -432,9 +432,9 @@ count = 1
 
 [[hit]]
 file = "coding/extension/host/subprocess/native_provider_auth.go"
-func = "nativeObjectValue"
+func = "nativeProviderProxy.objectCallInto"
 call = "json.Unmarshal"
-dest = "*T"
+dest = "any"
 count = 1
 
 [[hit]]

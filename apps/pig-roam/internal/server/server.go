@@ -12,10 +12,12 @@ import (
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/files"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/fleet"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/harness"
+	kerneltransport "github.com/Pi-in-Go/PiG/apps/pig-roam/internal/kernel/transport"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/pluginlib"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/runtime"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/signin"
 	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/things"
+	"github.com/Pi-in-Go/PiG/apps/pig-roam/internal/transport"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -26,6 +28,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -40,12 +43,13 @@ var staticFS embed.FS
 
 // Config configures the PiG Roam HTTP server.
 type Config struct {
-	Host                string
-	Port                int
-	PublicURL           string
-	AllowRemote         bool
-	AllowRemoteTerminal bool
-	CWD                 string
+	Host                   string
+	Port                   int
+	PublicURL              string
+	AllowRemote            bool
+	AllowRemoteTerminal    bool
+	AllowUserCLIExtensions bool
+	CWD                    string
 	HomeDir             string
 	IsolatedRoot        string
 	SSHConfigPath       string
@@ -54,6 +58,14 @@ type Config struct {
 	OnStop              func()
 	// Relaunch starts the app again; nil where nothing does that.
 	Relaunch func()
+
+	// Roam v2 transport wiring (optional; defaults to transport.LanePersonal + loopback).
+	Lane              transport.Lane
+	TransportBridge   *transport.LoopbackBridge
+	Transport         transport.Backend
+	TransportBackends []transport.Backend
+	TransportSpecs    []TransportBackendSpec
+	DiscoverLANIP     func() (net.IP, error)
 }
 
 // Server serves the PiG Roam multi-harness web UI and REST/SSE API.
@@ -93,6 +105,16 @@ type Server struct {
 	gzipped       gzipCache
 	a2aRuns       a2aDeliveries
 	mcpChecks     mcpChecks
+
+	lane              transport.Lane
+	transportPolicy   transport.LanePolicy
+	transportBridge   *transport.LoopbackBridge
+	transportBackends []transport.Backend
+	pairingManager    *transport.PairingManager
+	transportKernelMu sync.Mutex
+	transportKernel   kerneltransport.State
+	v2WebUI           http.Handler
+	listenPort        atomic.Int64
 }
 
 // ValidateBind checks that non-loopback binds are rejected unless AllowRemote is true.
@@ -164,6 +186,9 @@ func New(cfg Config) (*Server, error) {
 		codeColors:       make(chan struct{}, 4),
 		codeColorsShared: make(chan struct{}, 1),
 	}
+	if err := s.initV2Transport(cfg); err != nil {
+		return nil, err
+	}
 	s.updates = newUpdates(cfg)
 	s.life, s.endLife = context.WithCancel(context.Background())
 	s.cleanAttachmentsAtStart()
@@ -179,7 +204,11 @@ func New(cfg Config) (*Server, error) {
 
 // Handler returns the HTTP handler for testing or embedding.
 func (s *Server) Handler() http.Handler {
-	return s.wrapAPIHostGuard(s.wrapStaticPerf(s.mux))
+	h := s.wrapAPIHostGuard(s.wrapStaticPerf(s.mux))
+	if s.transportBridge != nil {
+		h = s.transportBridge.Middleware(h)
+	}
+	return h
 }
 func (s *Server) currentCWD() string {
 	s.cwdMu.RLock()
@@ -240,11 +269,8 @@ func (s *Server) Listen() (net.Listener, string, error) {
 	if !ok {
 		return ln, "http://" + ln.Addr().String(), nil
 	}
-	displayHost := s.cfg.Host
-	if displayHost == "" || displayHost == "0.0.0.0" {
-		displayHost = "127.0.0.1"
-	}
-	return ln, fmt.Sprintf("http://%s:%d", displayHost, tcpAddr.Port), nil
+	s.listenPort.Store(int64(tcpAddr.Port))
+	return ln, s.ExternalOrigin(tcpAddr.Port), nil
 }
 
 // Serve serves HTTP requests on ln until Shutdown or error.
@@ -399,6 +425,7 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/_pi-roam/signed-in", AudiencePublic, s.handleSignedInProbe)
 	s.registerRoute("/_pi-roam/sign-in/", AudiencePublic, s.handleP4SignIn)
 	s.registerRoute("/_pi-roam/sign-out", AudiencePublic, s.handleP4SignOut)
+	s.registerRoute("/_v2/", AudiencePublic, s.handleV2WebUI)
 
 	// Signed-in person routes (each handler enforces its own per-principal World checks).
 	s.registerRoute("/api/me/sign-ins", AudienceSignedIn, s.guardMutation(s.handleMeSignIns))
@@ -422,12 +449,14 @@ func (s *Server) registerRoutes() {
 	s.registerRoute("/api/notes/order", AudienceSignedIn, s.guardMutation(s.handleNotesOrder))
 	s.registerRoute("/api/backup/settings", AudienceSignedIn, s.guardMutation(s.handleBackupSettings))
 	s.registerRoute("/api/backup/sessions", AudienceSignedIn, s.handleBackupSessions)
+	s.registerRoute("/api/v2/transport/status", AudienceSignedIn, s.handleV2TransportStatus)
 
 	// Owner-only routes (default audience).
 	s.registerRoute("/_chord/", AudienceOwner, s.handleChordProxy)
 	s.registerRoute("/chord", AudienceOwner, s.handleChordLink)
 	s.registerRoute("/api/runtime", AudienceOwner, s.handleRuntime)
 	s.registerRoute("/api/runtime/stop", AudienceOwner, s.guardMutation(s.handleRuntimeStop))
+	s.registerRoute("/api/v2/transport/pair", AudienceOwner, s.guardMutation(s.handleV2TransportPair))
 	s.registerRoute("/api/update", AudienceOwner, s.guardMutation(s.handleUpdate))
 	s.registerRoute("/api/update/restart", AudienceOwner, s.guardMutation(s.handleUpdateRestart))
 	s.registerRoute("/api/plugins", AudienceOwner, s.handlePlugins)
@@ -977,6 +1006,10 @@ func (s *Server) handleRuntimeStop(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *Server) cliExtensionDiagnostics() harness.CLIExtensionDiagnostics {
+	return harness.InspectUserCLIExtensions(s.agentDir(), s.cfg.AllowUserCLIExtensions)
+}
+
 func (s *Server) handleFleet(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -984,8 +1017,9 @@ func (s *Server) handleFleet(w http.ResponseWriter, r *http.Request) {
 	}
 	harnesses := s.discoverHarnesses()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"harnesses": harnesses,
-		"count":     len(harnesses),
+		"harnesses":     harnesses,
+		"count":         len(harnesses),
+		"cliExtensions": s.cliExtensionDiagnostics(),
 	})
 }
 

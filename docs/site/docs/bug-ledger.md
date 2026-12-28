@@ -650,6 +650,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-4477d23](#bf-4477d23) | A server killed in the middle of importing or deleting the data of one address (an app built with the kit… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-44803aa](#bf-44803aa) | Draining a model collection while it refreshes no longer starts provider work after the drain began, and a… | PiG's own defect | All platforms | 0.8.0 |
 | [BF-448b245](#bf-448b245) | The working status (OSC 7501) no longer disappears in Rex and iTerm2 during runs in regular TUI mode | A fix Pi shipped that PiG ported | All platforms | 0.7.0 |
+| [BF-448b3a9](#bf-448b3a9) | Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration… | PiG's own defect | All platforms | Unreleased |
 | [BF-448d2a9](#bf-448d2a9) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
 | [BF-448ff71](#bf-448ff71) | A panic in an extension error listener is now named on stderr instead of vanishing, and extension SDK… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-448ff71-2](#bf-448ff71-2) | MCP notifications no longer swallow every panic from the notify callback; only the "MCP failed to load"… | PiG's own defect | All platforms | 0.5.0 |
@@ -1429,6 +1430,7 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 | [BF-8934633](#bf-8934633) | `pig config` loads the remaps in `keybindings.json`, as `/settings` and the `--resume` picker already did | PiG's own defect | All platforms | 0.8.0 |
 | [BF-893ff97](#bf-893ff97) | A `read` call whose `offset` or `limit` arrives as a string shows the right line range (`:25-37`, not… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-89d167f](#bf-89d167f) | Fix in shipped code | PiG's own defect | All platforms | Unreleased |
+| [BF-89f4926](#bf-89f4926) | Guard PiG Roam v2 bundled web UI route `/_v2/` to `GET`/`HEAD` requests (`405 Method Not Allowed` otherwise)… | PiG's own defect | All platforms | Unreleased |
 | [BF-8a18a6b](#bf-8a18a6b) | A Node extension no longer keeps reading an entry the host refused | PiG's own defect | All platforms | 0.5.2 |
 | [BF-8a25539](#bf-8a25539) | `llama-cpp-classify` answers match Pi bit for bit: the softmax uses `jsmath.Exp`, V8's fdlibm `Math.exp`… | PiG's own defect | All platforms | 0.5.0 |
 | [BF-8a4185d](#bf-8a4185d) | `enabledModels`/`--models` warnings such as `No models match pattern "github-copilot/nope"` are reported with… | PiG's own defect | All platforms | 0.8.0 |
@@ -11397,6 +11399,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fix commits:** `448b2450aa` (2026-10-30, #11519)
 - **Tests:** `tui/assistant_mouse_upstream_test.go::TestAssistantThinkingClicksThroughTerminal`, `tui/tui_osc133_main_screen_test.go::TestMainScreenDropsOSC133PromptMarkers`
 - **Release note:** The working status (OSC 7501) no longer disappears in Rex and iTerm2 during runs in regular TUI mode. Rendered messages wrote OSC 133 prompt markers to the terminal, which those terminals read as a new shell prompt; the regular-mode renderer now drops them as fullscreen mode already did. Carried forward from Pi 19ce8059 (earendil-works/pi#11519), past the 1.4.0+b3a29f11 pin.
+
+### BF-448b3a9
+
+**Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration across all SDKs so compaction on large sessions no longer exceeds the 128 MiB IPC frame limit.
+- **Root cause:** session_before_compact previously serialized all branch entries into a single IPC request frame
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `448b3a949b` (2026-12-26)
+- **Tests:** `coding/extension/host/subprocess/compaction_branch_test.go::TestSessionBeforeCompactLargeBranchDispatchesUnderMaxFrameSize`, `extensions/sdk/compaction_branch_test.go::TestOnSessionBeforeCompactLazyTransfersZeroPagesWhenUntouched`
+- **Release note:** Page `session_before_compact` `branchEntries` over `compaction.branchPage` and add uniform lazy registration across all SDKs so compaction on large sessions no longer exceeds the 128 MiB IPC frame limit.
 
 ### BF-448d2a9
 
@@ -22181,6 +22197,20 @@ Entries are listed by ID. The page carries no totals, so a pull request that add
 - **Fixed in:** Unreleased
 - **Fix commits:** `89d167fe18` (2026-10-09)
 - **Tests:** `coding/cli/readonly_config_root_test.go::TestReadOnlyConfigRootError`
+
+### BF-89f4926
+
+**Guard PiG Roam v2 bundled web UI route `/_v2/` to `GET`/`HEAD` requests (`405 Method Not Allowed` otherwise)…**
+
+- **Source:** PiG's own defect
+- **Symptom:** Guard PiG Roam v2 bundled web UI route `/_v2/` to `GET`/`HEAD` requests (`405 Method Not Allowed` otherwise) and allowlist the historical test token fixture in `.gitleaks.toml`.
+- **Root cause:** handleV2WebUI omitted a method guard required by closure route checks and an earlier commit contained a synthetic test token literal
+- **User impact:** Behavior differed from Pi
+- **Platform:** All platforms
+- **Fixed in:** Unreleased
+- **Fix commits:** `89f492689f` (2026-12-26)
+- **Tests:** `apps/pig-roam/scripts/closure/closure_test.go::TestUIRouteClosure`
+- **Release note:** Guard PiG Roam v2 bundled web UI route `/_v2/` to `GET`/`HEAD` requests (`405 Method Not Allowed` otherwise) and allowlist the historical test token fixture in `.gitleaks.toml`.
 
 ### BF-8a18a6b
 
@@ -39825,7 +39855,7 @@ Each divergence record is accounted for here. A divergence that fixes a Pi defec
 
 - Failure found by the integration build of unreleased work: 2
 - Fix reverted before release: 2
-- Follow-up to unreleased work: 54
+- Follow-up to unreleased work: 56
 - Repair of a merge between development branches: 9
 - Review follow-up to unreleased work: 4
 - test-only: 1
