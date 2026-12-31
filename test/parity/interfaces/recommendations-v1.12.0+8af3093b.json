@@ -149787,22 +149787,24 @@
     {
       "id": "pkg:ai/utils/provider-retry#retryProviderRequest",
       "upstreamShapeHash": "sha256:ae765f05aad8c75de2faea2cf2f31f2a1c310c62c59da5c1ee36666c6d429af9",
-      "recommendedDisposition": "partial",
+      "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "Exactly one normalized declared Go symbol name matches; package context, semantic shape, and production closure remain unverified."
+        "2 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
-        "pending",
+        "partial",
         "deferred",
         "designed-out",
         "divergence"
       ],
       "pigCandidates": [
-        "go:github.com/Pi-in-Go/PiG/ai#RetryProviderRequest"
+        "go:github.com/Pi-in-Go/PiG/ai#RetryProviderRequest",
+        "go:github.com/Pi-in-Go/PiG/ai#retryProviderRequest"
       ],
       "missingClosure": [
+        "candidate-disambiguation",
         "shape-translation-review",
         "production-reachability",
         "required-layers",
@@ -167623,7 +167625,7 @@
       "recommendedDisposition": "pending",
       "confidence": "low",
       "basis": [
-        "5 normalized-name Pig candidates are ambiguous."
+        "4 normalized-name Pig candidates are ambiguous."
       ],
       "alternatives": [
         "ported",
@@ -167635,7 +167637,6 @@
       "pigCandidates": [
         "go:github.com/Pi-in-Go/PiG/ai#jsonSchemaToolParameters.Order",
         "go:github.com/Pi-in-Go/PiG/ai#messageKey.order",
-        "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#messageUpdateStream.order",
         "go:github.com/Pi-in-Go/PiG/coding/extension/host/subprocess#toolUpdateStreams.order",
         "go:github.com/Pi-in-Go/PiG/internal/codingagent/timings#order"
       ],
