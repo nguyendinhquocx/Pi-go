@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"sync"
@@ -41,7 +42,7 @@ func (buffer *bodyReadBuffer) read(body io.Reader) ([]byte, error) {
 	if buffer.buffer == nil {
 		buffer.buffer = bodyReadBuffers.Get().(*[]byte)
 	}
-	count, err := body.Read(*buffer.buffer)
+	count, err := readBody(body, *buffer.buffer)
 	data := []byte{}
 	if count > 0 {
 		data = bytes.Clone((*buffer.buffer)[:count])
@@ -50,6 +51,35 @@ func (buffer *bodyReadBuffer) read(body io.Reader) ([]byte, error) {
 		buffer.release()
 	}
 	return data, err
+}
+
+// readBody runs one body.Read and converts a panic inside it to an ordinary read error so a panicking caller-supplied body cannot escape a
+// background reader goroutine. It wraps only body.Read; panics in readiness bookkeeping, delivery, or stream callbacks are not caught.
+func readBody(body io.Reader, dst []byte) (count int, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			count = 0
+			err = bodyReadPanicError(recovered)
+		}
+	}()
+	return body.Read(dst)
+}
+
+func bodyReadPanicError(recovered any) error {
+	if err, ok := recovered.(error); ok && !errors.Is(err, io.EOF) {
+		return fmt.Errorf("body read panicked: %w", err)
+	}
+	return fmt.Errorf("body read panicked: %v", recovered)
+}
+
+// bodyReadGuard sends every Read through readBody, so an io.Reader helper over a response body contains a panicking body read as the
+// readiness bridge does.
+type bodyReadGuard struct {
+	body io.Reader
+}
+
+func (guard bodyReadGuard) Read(buffer []byte) (int, error) {
+	return readBody(guard.body, buffer)
 }
 
 // release returns the buffer to the pool once no read can use it.

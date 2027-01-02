@@ -168,6 +168,11 @@ async function load(request, context) {
 		...(request.revokedBy === true ? { revokedBy: (principal) => callbacks.callSync("revokedBy", principal) } : {}),
 		onError: (error) => port.control({ event: "error", error: hostError(error) }),
 	});
+	if (request.coreModule !== undefined) {
+		const { createCoreFacet } = await import(pathToFileURL(request.coreModule).href);
+		core.push(createCoreFacet({ host, store, address: request.address, storePath: request.store?.path,
+			read: (args) => callbacks.callSync("coreRead", args), close: closeHost }));
+	}
 	const runtime = createPluginRuntime(
 		request.codeCacheDir === undefined ? {} : { codeCache: new CodeCache(request.codeCacheDir) },
 	);
@@ -229,6 +234,27 @@ async function reload(request, context) {
 	};
 }
 
+// The last plugin is being disabled. Removing a type aborts its pending calls,
+// so the supervisor asks for a drain before it closes this host. Observe the
+// calls here, in order with the incoming link messages, not via stale counts.
+async function drain(_request, context) {
+	const watch = await hosted.host.activity.watch(context);
+	try {
+		if (watch.value.calls !== 0) {
+			const { promise, resolve } = Promise.withResolvers();
+			watch.start(async (call) => {
+				if (call.kind === "value" && call.value.calls === 0) resolve();
+			});
+			await Promise.race([promise, watch.closed]);
+		}
+		// Let the provider send the replies of the calls that just settled.
+		await new Promise((resolve) => setImmediate(resolve));
+	} finally {
+		await watch.stop();
+	}
+	return {};
+}
+
 function runs() {
 	if (hosted === undefined) throw new Error("runs: no host is loaded");
 	return { runs: Object.fromEntries(hosted.runtime.runs(hosted.host)) };
@@ -284,8 +310,17 @@ const hostDataOperations = {
 const { createBridge, GO_PACKAGE } = await import("./bridge.mjs");
 const bridge = createBridge({ port, wireError, host: () => hosted?.host });
 const { testOperations } = await import("./testing.mjs");
-const operations = { load, reload, runs, revoke, ...hostDataOperations, ...bridge.operations, ...testOperations({ hosted: () => hosted, chord: chordNext }) };
+const operations = { load, reload, runs, drain, revoke, ...hostDataOperations, ...bridge.operations, ...testOperations({ hosted: () => hosted, chord: chordNext }) };
 
+let closing = false;
+function closeHost() {
+	if (closing) return;
+	closing = true;
+	port.control({ event: "closing" });
+	(hosted?.host.close(BACKGROUND_CONTEXT) ?? Promise.resolve())
+		.finally(() => hosted?.store?.close(BACKGROUND_CONTEXT))
+		.finally(() => process.exit(0));
+}
 port.on("message", (message) => {
 	if (message instanceof Uint8Array) return;
 	if (message.op === "answer") {
@@ -304,10 +339,7 @@ port.on("message", (message) => {
 		// The host's close ends its links, this process's channel with them; the app's store is closed after the host, as
 		// Pi's apps do (a host that failed to close still lets the store close); the process ends once both are closed.
 		// `closing` tells the Go side the loop is alive and the close under way: it waits the host's closeTimeout for the exit.
-		port.control({ event: "closing" });
-		(hosted?.host.close(BACKGROUND_CONTEXT) ?? Promise.resolve())
-			.finally(() => hosted?.store?.close(BACKGROUND_CONTEXT))
-			.finally(() => process.exit(0));
+		closeHost();
 		return;
 	}
 	if (bridge.handle(message)) return;

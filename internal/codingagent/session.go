@@ -6,7 +6,9 @@ import (
 	"crypto/rand"
 	"encoding"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,6 +23,7 @@ import (
 	"github.com/Pi-in-Go/PiG/coding/extension"
 	"github.com/Pi-in-Go/PiG/extensions/sdk/json"
 	"github.com/Pi-in-Go/PiG/internal/codingagent/tools"
+	"github.com/Pi-in-Go/PiG/internal/fspublish"
 	"github.com/Pi-in-Go/PiG/internal/jsstring"
 	"github.com/Pi-in-Go/PiG/internal/orderedjson"
 	"github.com/Pi-in-Go/PiG/internal/sessionentry"
@@ -263,6 +266,9 @@ type Session struct {
 
 	// revision changes, under mu, whenever the entries or the leaf change, so a caller can reuse a value derived from the branch until the log moves.
 	revision uint64
+
+	// fileHooks is nil in production; tests set it on a specific Session to inject scoped write, close, or publish faults.
+	fileHooks *sessionFileHooks
 }
 
 // sessionClock is the time a new session's header and a compaction entry record; tests replace it to make two sessions share a timestamp, as Pi's `new Date()` does for two sessions created in one millisecond.
@@ -512,6 +518,7 @@ type recordWrite struct {
 	raw      []byte
 	lines    [][]byte
 	snapshot *sessionSnapshot
+	hooks    *sessionFileHooks
 	skip     bool
 }
 
@@ -526,7 +533,7 @@ type writtenRecord struct {
 // planRecordWriteLocked is the write of the entry whose record is raw, given whether the session then holds a conversation. held reports that
 // the entry is already one of the session's, and not yet when it is the entry about to join. The caller holds s.mu.
 func (s *Session) planRecordWriteLocked(raw []byte, held, hasConversation bool) recordWrite {
-	write := recordWrite{path: s.path, raw: raw, snapshot: s.snapshot}
+	write := recordWrite{path: s.path, raw: raw, snapshot: s.snapshot, hooks: s.fileHooks}
 	if s.path == "" || !s.flushed && !hasConversation {
 		write.skip = true
 		return write
@@ -552,7 +559,14 @@ func writeRecord(write recordWrite) (writtenRecord, error) {
 		return writtenRecord{off: -1}, nil
 	}
 	if write.lines != nil {
-		if err := createSessionFile(write.path, write.lines); err != nil {
+		if err := writeSessionRecordsExclusive(write.path, sessionWriteBufferFor(write.lines), write.hooks, func(emit func(...[]byte) error) error {
+			for _, line := range write.lines {
+				if err := emit(line); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
 			return writtenRecord{}, err
 		}
 		snapshot, err := newSessionSnapshot(write.path)
@@ -633,12 +647,10 @@ func writeSessionLines(path string, lines [][]byte) error {
 	return writeSessionFile(path, lines, os.O_TRUNC)
 }
 
-// createSessionFile writes header + all buffered entries as a new file and
-// fails, leaving an existing file untouched, when the path exists. Mirrors
-// upstream's openSync(file, "wx") flush on the first user or assistant
-// message (session-manager.ts:1175).
-func createSessionFile(path string, lines [][]byte) error {
-	return writeSessionFile(path, lines, os.O_EXCL)
+// sessionFileHooks allows tests to inject scoped write, close, or publish faults into O_EXCL creation on a single Session or SessionManager.
+type sessionFileHooks struct {
+	wrapWriter func(path string, f *os.File) io.WriteCloser
+	publish    func(stagePath, targetPath string) error
 }
 
 func writeSessionFile(path string, lines [][]byte, mode int) error {
@@ -652,22 +664,19 @@ func writeSessionFile(path string, lines [][]byte, mode int) error {
 	})
 }
 
-// writeSessionRecords opens path as writeSessionFile does and passes fill an emit that writes one record, the concatenation of its parts, and
-// its newline through a buffer of bufferSize bytes. fill's error ends the write and is returned as it is; the file stays as written so far.
-func writeSessionRecords(path string, mode, bufferSize int, fill func(emit func(parts ...[]byte) error) error) error {
+func ensureSessionDir(path string) error {
 	// Session directories are created when the first session file is written, not when SessionManager is constructed (Pi 9063e9d1f0, #12702).
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := MkdirSessionDir(dir); err != nil {
-			return err
-		}
+		return MkdirSessionDir(dir)
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|mode, 0o644)
-	if err != nil {
-		return sessionPersistenceError(err, "open", path)
-	}
-	defer func() { _ = f.Close() }()
-	w := bufio.NewWriterSize(f, bufferSize)
-	err = fill(func(parts ...[]byte) error {
+	return nil
+}
+
+// emitSessionRecords writes records produced by fill to dst through a buffer of bufferSize bytes and closes dst.
+// When flushOnError is true (O_TRUNC), records emitted before a fill error are flushed to dst before returning.
+func emitSessionRecords(dst io.WriteCloser, bufferSize int, flushOnError bool, fill func(emit func(parts ...[]byte) error) error) error {
+	w := bufio.NewWriterSize(dst, bufferSize)
+	err := fill(func(parts ...[]byte) error {
 		for _, part := range parts {
 			if _, err := w.Write(part); err != nil {
 				return sessionPersistenceError(err, "write", "")
@@ -679,14 +688,133 @@ func writeSessionRecords(path string, mode, bufferSize int, fill func(emit func(
 		return nil
 	})
 	if err != nil {
-		// Pi writes each record as it goes (session-manager.ts _rewriteFile), so the file holds every record emitted before the error.
-		_ = w.Flush()
+		if flushOnError {
+			// Pi writes each record as it goes (session-manager.ts _rewriteFile), so the file holds every record emitted before the error.
+			_ = w.Flush()
+		}
 		return err
 	}
 	if err := w.Flush(); err != nil {
 		return sessionPersistenceError(err, "write", "")
 	}
+	if err := dst.Close(); err != nil {
+		return sessionPersistenceError(err, "close", "")
+	}
 	return nil
+}
+
+// writeSessionRecords opens path as writeSessionFile does and passes fill an emit that writes one record, the concatenation of its parts, and
+// its newline through a buffer of bufferSize bytes. fill's error ends the write and is returned as it is; in O_TRUNC mode the file stays as
+// written so far. In O_EXCL mode, records are written to a same-directory stage file, flushed, closed, and atomically published to path without
+// replacing an existing file (fspublish.Publish), so a failed write/flush/close never exposes a partial file at path and never unlinks an
+// unrelated file placed at path.
+func writeSessionRecords(path string, mode, bufferSize int, fill func(emit func(parts ...[]byte) error) error) error {
+	if mode&os.O_EXCL != 0 {
+		return writeSessionRecordsExclusive(path, bufferSize, nil, fill)
+	}
+	if err := ensureSessionDir(path); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|mode, 0o644)
+	if err != nil {
+		return sessionPersistenceError(err, "open", path)
+	}
+	if err := emitSessionRecords(f, bufferSize, true, fill); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return nil
+}
+
+// createSessionStageFile opens a private stage file in dir with mode 0644 masked by the process umask,
+// matching direct os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644).
+func createSessionStageFile(dir string) (*os.File, error) {
+	var raw [8]byte
+	for range 64 {
+		if _, err := rand.Read(raw[:]); err != nil {
+			return nil, err
+		}
+		stagePath := filepath.Join(dir, ".session-stage-"+hex.EncodeToString(raw[:])+".tmp")
+		f, err := os.OpenFile(stagePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		return f, err
+	}
+	return nil, &os.PathError{Op: "open", Path: dir, Err: os.ErrExist}
+}
+
+// writeSessionRecordsExclusive implements O_EXCL creation by writing to a same-directory stage file with mode 0644 (masked by umask),
+// closing it, and publishing it to path with fspublish.Publish (hard link, or RENAME_NOREPLACE on Linux). If the filesystem does not support
+// atomic no-replace publication, it falls back to fspublish.LinkOrCopy, which creates target with O_EXCL and removes partial copies on failure.
+func writeSessionRecordsExclusive(path string, bufferSize int, hooks *sessionFileHooks, fill func(emit func(parts ...[]byte) error) error) error {
+	if err := ensureSessionDir(path); err != nil {
+		return err
+	}
+	stage, err := createSessionStageFile(filepath.Dir(path))
+	if err != nil {
+		return sessionPersistenceError(rewritePathError(err, "open", path), "open", path)
+	}
+	stagePath := stage.Name()
+	defer func() { _ = os.Remove(stagePath) }()
+	defer func() { _ = stage.Close() }()
+
+	var dst io.WriteCloser = stage
+	if hooks != nil && hooks.wrapWriter != nil {
+		dst = hooks.wrapWriter(path, stage)
+	}
+	if err := emitSessionRecords(dst, bufferSize, false, fill); err != nil {
+		return err
+	}
+	if dst != stage {
+		if err := stage.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
+			return sessionPersistenceError(err, "close", "")
+		}
+	}
+
+	publish := fspublish.Publish
+	if hooks != nil && hooks.publish != nil {
+		publish = hooks.publish
+	}
+	if err := publish(stagePath, path); err != nil {
+		if !errors.Is(err, os.ErrExist) && publishUnsupported(err) {
+			if copyErr := fspublish.LinkOrCopy(stagePath, path); copyErr != nil {
+				return exclusiveCopyError(copyErr, path)
+			}
+			return nil
+		}
+		return sessionPersistenceError(rewritePathError(err, "open", path), "open", path)
+	}
+	return nil
+}
+
+func exclusiveCopyError(err error, path string) error {
+	if pe, ok := errors.AsType[*os.PathError](err); ok && (pe.Op == "write" || pe.Op == "close") {
+		return sessionPersistenceError(err, pe.Op, "")
+	}
+	return sessionPersistenceError(rewritePathError(err, "open", path), "open", path)
+}
+
+func rewritePathError(err error, op, path string) error {
+	if pe, ok := errors.AsType[*os.PathError](err); ok {
+		return &os.PathError{Op: op, Path: path, Err: pe.Err}
+	}
+	if le, ok := errors.AsType[*os.LinkError](err); ok {
+		return &os.PathError{Op: op, Path: path, Err: le.Err}
+	}
+	return &os.PathError{Op: op, Path: path, Err: err}
+}
+
+func publishUnsupported(err error) bool {
+	if errors.Is(err, errors.ErrUnsupported) {
+		return true
+	}
+	switch tools.NodeErrorCode(err) {
+	case "EPERM", "EACCES", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV":
+		return true
+	default:
+		return false
+	}
 }
 
 // sessionWriteBuffer is the largest buffer a whole session file is written through.
@@ -1618,6 +1746,136 @@ func ContextSettingsBranch(s *Session) []SessionEntry {
 	return s.getContextBranch(false)
 }
 
+// ContextHasMessages reports whether BuildContext of the branch ending at the
+// current leaf holds any model-visible message. It shares the compaction,
+// context-edit, and entry-projection rules of buildSessionProjection, scanning
+// the context path newest first so an active branch with a recent message
+// decodes only the entries that decide the answer.
+func ContextHasMessages(s *Session) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.leafID == nil {
+		return false
+	}
+	indexes := s.contextIndexesLocked(*s.leafID)
+	if len(indexes) == 0 {
+		return false
+	}
+	compaction, keptStart := s.contextRangeIn(indexes)
+	var edits map[string]ContextEditEntry
+	for pos := keptStart; pos < len(indexes); pos++ {
+		if s.slots[indexes[pos]].typ() != "context_edit" {
+			continue
+		}
+		if entry := s.entryAtLocked(int(indexes[pos])); entry != nil {
+			var edit ContextEditEntry
+			if json.Unmarshal(entry.Raw(), &edit) == nil {
+				if edits == nil {
+					edits = make(map[string]ContextEditEntry)
+				}
+				edits[edit.TargetID] = edit
+			}
+		}
+	}
+	var slabBuf [1]agent.AgentMessage
+	for pos := len(indexes) - 1; pos >= keptStart; pos-- {
+		idx := int(indexes[pos])
+		slot := &s.slots[idx]
+		typ := slot.typ()
+		if pos < compaction && typ == typeCompaction {
+			continue
+		}
+		switch typ {
+		case typeMessage, typeCustomMessage, typeBranchSummary, typeCompaction, "bash_execution":
+		default:
+			continue
+		}
+		if edits != nil {
+			if edit, ok := edits[s.idAt(idx)]; ok && edit.Replacement == nil {
+				continue
+			}
+		}
+		if entry := s.entryAtLocked(idx); entry != nil {
+			// Repeated members can leave the slot's accounting probe with a different role than the decoded message.
+			if pos < compaction && isSystemMessageEntry(entry, s.messageFor) {
+				continue
+			}
+			slab := slabBuf[:0]
+			if len(projectContextEntryMessages(entry, pos == compaction, s.messageFor, false, &slab, edits)) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ContextSettingsState scans the current context branch newest-first to return
+// the latest thinking level, whether any thinking_level_change entry exists on
+// the branch, and (when isVirtualAPI is non-nil) the minimal chronological
+// 0..2-entry subset (latest model_change and/or latest non-virtual assistant
+// after it) that yields the same GetBranchSelection result as
+// ContextSettingsBranch.
+func ContextSettingsState(s *Session, isVirtualAPI func(string) bool) (thinkingLevel string, hasThinking bool, modelBranch []SessionEntry) {
+	thinkingLevel = "off"
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.leafID == nil {
+		return thinkingLevel, false, nil
+	}
+	indexes := s.contextIndexesLocked(*s.leafID)
+	wantModel := isVirtualAPI != nil
+	thinkingDone := false
+	modelDone := !wantModel
+	var assistant SessionEntry
+	for pos := len(indexes) - 1; pos >= 0 && (!thinkingDone || !modelDone); pos-- {
+		idx := int(indexes[pos])
+		slot := &s.slots[idx]
+		switch slot.typ() {
+		case "thinking_level_change":
+			if thinkingDone {
+				continue
+			}
+			hasThinking = true
+			if entry := s.entryAtLocked(idx); entry != nil {
+				if typed, ok := entry.(ThinkingLevelEntry); ok {
+					thinkingLevel, thinkingDone = typed.ThinkingLevel, true
+				} else if varT := (ThinkingLevelEntry{}); json.Unmarshal(entry.Raw(), &varT) == nil {
+					thinkingLevel, thinkingDone = varT.ThinkingLevel, true
+				}
+			}
+		case "model_change":
+			if modelDone {
+				continue
+			}
+			if entry := s.entryAtLocked(idx); entry != nil {
+				var probe map[string]json.RawMessage
+				if json.Unmarshal(entry.Raw(), &probe) == nil {
+					if assistant != nil {
+						modelBranch = []SessionEntry{entry, assistant}
+					} else {
+						modelBranch = []SessionEntry{entry}
+					}
+					modelDone = true
+				}
+			}
+		case typeMessage:
+			// A repeated message member can leave the accounting probe without a role or with an earlier API.
+			if role := slot.role(); modelDone || assistant != nil || (role != "" && role != "assistant") {
+				continue
+			}
+			if entry := s.entryAtLocked(idx); entry != nil {
+				if msg, ok := asMessage(entry); ok && msg.Message.Assistant != nil && !isVirtualAPI(string(msg.Message.Assistant.API)) {
+					assistant = entry
+				}
+			}
+		}
+	}
+	if !modelDone && assistant != nil {
+		modelBranch = []SessionEntry{assistant}
+	}
+	return thinkingLevel, hasThinking, modelBranch
+}
+
 func (s *Session) getContextBranch(materializeCustom bool) []SessionEntry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1669,9 +1927,25 @@ func (s *Session) getContextBranchLocked(materializeCustom bool) []SessionEntry 
 	return entries
 }
 
+// projectedContextEntriesLocked returns the entries of the kept context projection and the number of ctxPath slots it projects, or nil when
+// the projection does not project the current context path. The caller holds s.mu for writing, which excludes the read lock the projection
+// is built and extended under.
+func (s *Session) projectedContextEntriesLocked() ([]ProjectedSessionEntry, int) {
+	if s.projView == nil || s.projGen != s.ctxGen || s.projCovered <= 0 || s.projCovered > len(s.ctxPath) {
+		return nil, 0
+	}
+	entries := s.projView.projection.Entries
+	if len(entries) == 0 {
+		return nil, 0
+	}
+	return entries, s.projCovered
+}
+
 // currentContextEntriesLocked maintains the resident prefix of ctxPath in s.ctxEntries. Eagerly retained entries (messages, custom_messages)
 // and control entries, including branch summaries, are decoded once and cached; non-resident plain custom entries are left nil and
-// recorded in s.ctxOnDemand so they are read on demand without pinning unbounded payloads on the heap. The caller holds s.mu for writing.
+// recorded in s.ctxOnDemand so they are read on demand without pinning unbounded payloads on the heap. Entries the kept context projection
+// already decoded for this path fill the cache without reading their records again: a resumed session builds that projection before its
+// first turn, and the turn's compaction decision reads the same context path. The caller holds s.mu for writing.
 func (s *Session) currentContextEntriesLocked() []SessionEntry {
 	if s.ctxEntriesGen != s.ctxGen || len(s.ctxEntries) > len(s.ctxPath) {
 		s.ctxEntries, s.ctxOnDemand, s.ctxEntriesGen = nil, nil, s.ctxGen
@@ -1681,9 +1955,38 @@ func (s *Session) currentContextEntriesLocked() []SessionEntry {
 		return s.ctxEntries
 	}
 	indexes := s.ctxPath[covered:]
+	// The projection's entries are in buildContextEntries order, which is ctxPath's order without a compaction and the compaction's
+	// order otherwise. Take the shared prefix in path order, and match the rest by id when the orders differ.
+	projected, projectedCovered := s.projectedContextEntriesLocked()
+	ordered := 0
+	if len(projected) >= projectedCovered {
+		ordered = projectedCovered
+		for k := covered; k < ordered; k++ {
+			if projected[k].SourceEntry.Base().ID != s.idAt(int(s.ctxPath[k])) {
+				ordered = k
+				break
+			}
+		}
+	}
+	var byID map[string]SessionEntry
+	if ordered < projectedCovered {
+		byID = make(map[string]SessionEntry, len(projected))
+		for i := range projected {
+			entry := projected[i].SourceEntry
+			id := entry.Base().ID
+			if _, duplicate := byID[id]; duplicate {
+				// An id the log repeats names two records; read each slot's own record instead.
+				byID, ordered = nil, 0
+				break
+			}
+			byID[id] = entry
+		}
+	}
 	added := make([]SessionEntry, len(indexes))
 	var eagerPos []int
 	var eagerIdx []int32
+	var eagerEntries []SessionEntry
+	var readIdx []int32
 	for k, idx := range indexes {
 		if resident := s.resident.get(int(idx)); resident != nil {
 			added[k] = resident
@@ -1696,15 +1999,37 @@ func (s *Session) currentContextEntriesLocked() []SessionEntry {
 		}
 		eagerPos = append(eagerPos, k)
 		eagerIdx = append(eagerIdx, idx)
+		id := s.idAt(int(idx))
+		var entry SessionEntry
+		if pos := covered + k; pos < ordered {
+			entry = projected[pos].SourceEntry
+		} else if byID != nil {
+			entry = byID[id]
+		}
+		if entry != nil && entry.Base().ID == id && entry.Base().Type == slot.typ() {
+			eagerEntries = append(eagerEntries, entry)
+		} else {
+			eagerEntries = append(eagerEntries, nil)
+			readIdx = append(readIdx, idx)
+		}
+	}
+	if len(readIdx) > 0 {
+		entries := s.entriesAtLocked(readIdx)
+		j := 0
+		for i := range eagerEntries {
+			if eagerEntries[i] == nil {
+				eagerEntries[i] = entries[j]
+				j++
+			}
+		}
 	}
 	if len(eagerIdx) > 0 {
-		entries := s.entriesAtLocked(eagerIdx)
-		s.retainReadLocked(eagerIdx, entries)
+		s.retainReadLocked(eagerIdx, eagerEntries)
 		for j, k := range eagerPos {
 			if resident := s.resident.get(int(eagerIdx[j])); resident != nil {
 				added[k] = resident
 			} else {
-				added[k] = entries[j]
+				added[k] = eagerEntries[j]
 			}
 		}
 	}

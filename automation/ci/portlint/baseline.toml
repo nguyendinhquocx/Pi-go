@@ -519,30 +519,6 @@ snippet = "time.Now().Format(time.RFC3339Nano), len(prevLines), len(newLines), f
 
 [[hit]]
 check = "clock"
-file = "tui/terminal.go"
-func = "ProcessTerminal.DrainInput"
-snippet = "end := time.Now().Add(maxWait)"
-
-[[hit]]
-check = "clock"
-file = "tui/terminal.go"
-func = "ProcessTerminal.DrainInput"
-snippet = "lastData := time.Now()"
-
-[[hit]]
-check = "clock"
-file = "tui/terminal.go"
-func = "ProcessTerminal.DrainInput"
-snippet = "now := time.Now()"
-
-[[hit]]
-check = "clock"
-file = "tui/terminal.go"
-func = "ProcessTerminal.DrainInput"
-snippet = "lastData = time.Now()"
-
-[[hit]]
-check = "clock"
 file = "tui/terminal_input.go"
 func = "TerminalInput.Flush"
 snippet = "if deadline.IsZero() || time.Now().Before(deadline) {"
@@ -2245,12 +2221,6 @@ snippet = "close(w.started)"
 check = "doubleclose"
 file = "internal/codingagent/interactive.go"
 func = "InteractiveMode.setModalInputChannelLocked"
-snippet = "close(m.modalChangedCh)"
-
-[[hit]]
-check = "doubleclose"
-file = "internal/codingagent/interactive.go"
-func = "InteractiveMode.setModalInputChannelLocked"
 snippet = "close(m.modalDoneCh)"
 count = 2
 
@@ -3348,12 +3318,6 @@ check = "erroridentity"
 file = "durable/durabletest/durabletest.go"
 func = "testingAssertions.Rejects"
 snippet = "if !strings.Contains(err.Error(), messageIncludes) {"
-
-[[hit]]
-check = "erroridentity"
-file = "internal/codingagent/interactive_api_key_login.go"
-func = "InteractiveMode.runAPIKeyLogin"
-snippet = "if loginErr.Error() == errLoginCancelled.Error() {"
 
 [[hit]]
 check = "golifetime"
@@ -6508,12 +6472,6 @@ snippet = "return model != nil && model.Provider != nil && model.Provider.ID() =
 
 [[hit]]
 check = "providerliteral"
-file = "internal/codingagent/interactive_api_key_login.go"
-func = "InteractiveMode.runAPIKeyLogin"
-snippet = "if provider.ID == \"amazon-bedrock\" {"
-
-[[hit]]
-check = "providerliteral"
 file = "internal/codingagent/interactive_auth.go"
 func = "InteractiveMode.runOAuthLogin"
 snippet = "case \"github-copilot\":"
@@ -6823,7 +6781,7 @@ snippet = "transportClone := httpTransport.Clone()"
 check = "unboundedreadall"
 file = "ai/classifier_http.go"
 func = "classifierPost"
-snippet = "data, err := io.ReadAll(response.Body)"
+snippet = "data, err := io.ReadAll(bodyReadGuard{body: response.Body})"
 
 [[hit]]
 check = "unboundedreadall"
@@ -6841,7 +6799,7 @@ snippet = "body, readErr := io.ReadAll(resp.Body)"
 check = "unboundedreadall"
 file = "ai/google_interactions.go"
 func = "googleInteractionsProvider.runStream"
-snippet = "rawBody, _ := io.ReadAll(resp.Body)"
+snippet = "rawBody, _ := io.ReadAll(bodyReadGuard{body: resp.Body})"
 
 [[hit]]
 check = "unboundedreadall"

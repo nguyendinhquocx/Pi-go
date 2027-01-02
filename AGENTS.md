@@ -9,7 +9,7 @@ Operating rules for AI agents maintaining `pig`, the Go port of upstream `pi`. T
 Source of truth:
 - `.upstream/current/` is the upstream mirror.
 - `.upstream/pin` is the one upstream pin: a Pi release tag, or a pinned pi-mono commit (`ref`, `commit`, `package_version`, display `version` such as `1.1.0+42a3497d`). `internal/coding/pigversion/pigversion.go` is generated from it (re-exported by `coding/upstream.go` as `coding.UpstreamVersion`, `coding.UpstreamPackageVersion`, `coding.UpstreamCommit`). `PI_UPSTREAM_REF=<tag|commit>` overrides the pin for one run, and `make pin-bump PI_UPSTREAM_REF=<tag|commit>` moves it and regenerates what derives from it (`docs/parity/upstream-pin.md`).
-- Every upstream delta and port plan covers both PiG and PiG Roam. PiG Roam (`apps/pig-roam/`) is the in-tree Go port of upstream `apps/p4` and builds on PiG's `chord`, `durable`, `coding`, and `ai` packages; `apps/p3*` no longer exists upstream.
+- Every upstream delta and port plan covers both PiG and PiG Roam. PiG Roam (`apps/pig-roam/`) is the in-tree Go port of upstream `apps/roam` and builds on PiG's `chord`, `durable`, `coding`, and `ai` packages; `apps/p3*` no longer exists upstream.
 - Check every change to `packages/chord`, `packages/durable`, or `packages/codemode` against PiG Roam's use of those packages in `apps/pig-roam/`.
 - `docs/parity/PORT_MAP.md` maps upstream files to Go files, deferred entries, or designed-out entries.
 - `test/parity/scenarios/<family>/*.toml` define observed behavior.
@@ -279,8 +279,8 @@ make async-contracts` or `make verify` from `docs/parity/PORT_MAP.md` and `test/
   port. Everything else is invariant rule, not progress narrative.
 -->
 
-**Porting:** 1020 / 1135 intended-portable entries ✅ (89.9%); **Verification:** 790 behavioral (77.5%), 230 untested.
-Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 115 🟡 partial. See docs/parity/DIVERGENCES.md for the documented exceptions.
+**Porting:** 1020 / 1136 intended-portable entries ✅ (89.8%); **Verification:** 790 behavioral (77.5%), 230 untested.
+Raw PORT_MAP rows: 1261. Breakdown: 125 n/a (designed out) · 116 🟡 partial. See docs/parity/DIVERGENCES.md for the documented exceptions.
 
 | package | src files | n/a | intended | ✅ | 🟡 | ⬜ | ported | behavioral |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -290,7 +290,7 @@ Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 115 🟡 partial. 
 | `codemode` | 19 | 4 | 15 | 14 | 1 | 0 | 93.3% | 85.7% |
 | `coding-agent` | 271 | 28 | 243 | 234 | 9 | 0 | 96.3% | 94.4% |
 | `durable` | 116 | 12 | 104 | 89 | 15 | 0 | 85.6% | 79.8% |
-| `env` | 28 | 3 | 25 | 21 | 4 | 0 | 84.0% | 81.0% |
+| `env` | 29 | 3 | 26 | 21 | 5 | 0 | 80.8% | 81.0% |
 | `evals` | 6 | 0 | 6 | 6 | 0 | 0 | 100.0% | 100.0% |
 | `mcp` | 33 | 3 | 30 | 23 | 7 | 0 | 76.7% | 47.8% |
 | `schema` | 43 | 3 | 40 | 40 | 0 | 0 | 100.0% | 0.0% |
@@ -299,8 +299,8 @@ Raw PORT_MAP rows: 1260. Breakdown: 125 n/a (designed out) · 115 🟡 partial. 
 
 - **Four core packages (agent, ai, coding-agent, tui):** 545 / 561 intended-portable files ✅ (97.1%) from 618 rows; 508 behavioral (93.2%), 0 weak-only, 37 untested.
 - **Shipped surface (agent, ai, codemode, coding-agent, mcp, schema, telemetry, tui; coding-agent without ):** 629 / 653 intended-portable files ✅ (96.3%) from 721 rows; 538 behavioral (85.5%), 0 weak-only, 91 untested.
-- **Whole monorepo (12 packages):** 1020 / 1135 intended-portable files ✅ (89.9%) from 1260 rows; 790 behavioral (77.5%), 0 weak-only, 230 untested.
-- **Interface closure:** 16195 of 16533 semantic interface IDs closed (587 designed-out, 338 pending, 15608 ported). A file-level ✅ does not close an interface ID.
+- **Whole monorepo (12 packages):** 1020 / 1136 intended-portable files ✅ (89.8%) from 1261 rows; 790 behavioral (77.5%), 0 weak-only, 230 untested.
+- **Interface closure:** 16215 of 16533 semantic interface IDs closed (587 designed-out, 318 pending, 15628 ported). A file-level ✅ does not close an interface ID.
 
 Behavioral evidence includes paired scenarios and reviewed mutation-proven unit tests; the family table below counts paired scenarios only.
 Weak scenarios not counted as behavioral verification: 4 boot-only, 4 registration-only, 1 smoke-only.
@@ -584,7 +584,7 @@ Go style:
 - `.go-version` is the one Go pin. Workflows, scripts, images, the devcontainer, and the `toolchain` lines of `go.mod` and `go.work` name that release and no other. A script reads `.go-version` instead of repeating the number. Moving the pin changes `.go-version` and its recorded copies in one change; `make compliance` and `TestGoVersionPolicy` fail on any other release. Dated measurement records keep the release they ran on.
 - The root module declares Go 1.27.0 as its language floor: the JSON code uses `encoding/json/v2` and `encoding/json/jsontext`, which only a 1.27 module may import (the `stdversion` vet check in `go test` rejects them in a 1.26 module). A module that requires the root module (the Porter extension, the extension conformance fixtures) declares 1.27.0 too, because the go command rejects a lower line than a dependency declares. Every other maintained module (`extensions/sdk`, `piglets/standard`, `piglets/aot`, `examples`, other test and fixture modules) declares Go 1.26 or 1.26.0 and must not import them; the SDK keeps its own JSON copy (`extensions/sdk/json`). Do not raise a `go` directive merely to match the build toolchain, and do not raise any module past its floor without a concrete language requirement the owner approved.
 - JSON that follows `JSON.parse` or `JSON.stringify` takes its `encoding/json/v2` options from `internal/jsonopts` (`Parse`, `Stringify`), joined with the site's own options; a site never changes them for everyone.
-- Use language features available at the module floor. Prefer applicable modern standard-library APIs such as `slices.Sort`, `cmp.Compare`, `maps.Copy`, `slices.Sorted(maps.Keys(m))`, `strings.Cut`, `CutPrefix`, `SplitSeq`, `for i := range n`, `wg.Go`, `min`, and `max`. For a sort with a comparison function, `slices.SortFunc` and `slices.SortStableFunc` compile one more copy of the sort (6 to 27 KB) for each element shape. In code that `cmd/pig` links, call `sortx.Func` and `sortx.Stable` from `internal/sortx` instead: they sort up to 12 (`Func`) or 20 (`Stable`) elements as `slices` does, and a longer slice takes 13 to 68% more CPU. Keep `slices.SortFunc` and `slices.SortStableFunc` where n can be large on a timed path (a keystroke, a frame, a listing, a request body) or the element shape is already linked (strings, pointers, ints), and give the reason in the `sort-instance` entry of `automation/ci/perflint/baseline.toml`: `make perf-lint` fails on a new use without one.
+- Use language features available at the module floor. Prefer applicable modern standard-library APIs such as `slices.Sort`, `cmp.Compare`, `maps.Copy`, `slices.Sorted(maps.Keys(m))`, `strings.Cut`, `CutPrefix`, `SplitSeq`, `for i := range n`, `wg.Go`, `min`, and `max`. For a sort with a comparison function, `slices.SortFunc` and `slices.SortStableFunc` compile one more copy of the sort (6 to 27 KB) for each element shape. In code that `cmd/pig` links, call `sortx.Func` and `sortx.Stable` from `internal/sortx` instead: they take more CPU than `slices` for a slice of any length (the package comment of `sortx` gives the measurements). Keep `slices.SortFunc` and `slices.SortStableFunc` where n can be large on a timed path (a keystroke, a frame, a listing, a request body) or the element shape is already linked (strings, pointers, ints), and give the reason in the `sort-instance` entry of `automation/ci/perflint/baseline/baseline.toml`: `make perf-lint` fails on a new use without one.
 - `go fix -diff ./...` should be empty in the root module and in every maintained nested Go module (`make go-fix-clean` runs it in each).
 - When observable behavior changes, update the doc comment in the same commit.
 

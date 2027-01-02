@@ -140,6 +140,10 @@ type Conn struct {
 	toolUpdates *callLanes
 	// onDispatch records the owner before a request can run in a shared process.
 	onDispatch func()
+	// terminalRetired is set once the connection's generation is retired: it keeps no terminal takeover, one still starting or one asked for later.
+	terminalRetired atomic.Bool
+	// terminalHolder is the bridge whose terminalHandoff holds this connection's takeover, while one does.
+	terminalHolder atomic.Pointer[UIBridge]
 	// beforeCancel runs before the cancel frame of a cancelled request is queued. The Host uses it to send the run signal's abort first, so a handler the run's abort cancels finds ctx.signal aborted when it sees its own cancellation: upstream aborts one signal for both.
 	beforeCancel func()
 	// inbound observes each decoded frame on the read loop, in wire order, before routing. Cross-process reference accounting uses it so a later release on this connection can never overtake an earlier transmission.
@@ -206,6 +210,8 @@ type Conn struct {
 	writeProgress atomic.Uint64
 	// writeMu serializes socket writes between the writer goroutine and a caller that writes its own frame (writeInline). queued counts the frames enqueued and not yet written or abandoned: a caller writes inline only when it is zero, so no frame overtakes one queued before it. writerStarted is set once Start launched the writer that owns the queue.
 	writeMu       sync.Mutex
+	writeBatchBuf [8][]byte
+	writeBatch    net.Buffers // guarded by writeMu
 	queued        atomic.Int64
 	writerStarted atomic.Bool
 
@@ -377,7 +383,7 @@ func newConnWithOptions(name string, c net.Conn, options connOptions) *Conn {
 	}
 	//portlint:allow ctxbackground the connection owns its lifetime: it exists before Start ties it to the host's context, and ends with the connection
 	lifetime, endLifetime := context.WithCancel(context.Background())
-	return &Conn{
+	conn := &Conn{
 		lifetime:           lifetime,
 		endLifetime:        endLifetime,
 		fileMutations:      fileMutationTurns{live: 1},
@@ -400,6 +406,8 @@ func newConnWithOptions(name string, c net.Conn, options connOptions) *Conn {
 		heartbeatReady:     make(chan struct{}),
 		heartbeatIdle:      make(chan struct{}, 1),
 	}
+	conn.writeBatch = conn.writeBatchBuf[:0]
+	return conn
 }
 
 // Start launches the reader and writer goroutines. The provided context
@@ -536,10 +544,10 @@ func (c *Conn) enqueue(ctx context.Context, frame outboundFrame) error {
 	}
 }
 
-// writeInline writes frame on the caller when the writer has nothing queued ahead of it, which saves the hand-off to the writer goroutine and back. written is false when the frame must take the queue instead: frames are queued ahead of it, or no writer owns the connection yet. A write failure fails the connection as the writer's does; the writer then finds the socket closed and abandons what is queued.
+// writeInline writes frame on the caller when the writer has nothing queued ahead of it, which saves the hand-off to the writer goroutine and back. written is false when the frame must take the queue instead: frames are queued ahead of it, or no writer owns the connection yet. answer is checkSendState's. A write failure fails the connection as the writer's does; the writer then finds the socket closed and abandons what is queued.
 //
 //perf:hot
-func (c *Conn) writeInline(frame *encodedFrame) (written bool, err error) {
+func (c *Conn) writeInline(frame *encodedFrame, answer bool) (written bool, err error) {
 	if !c.writerStarted.Load() {
 		return false, nil
 	}
@@ -551,7 +559,7 @@ func (c *Conn) writeInline(frame *encodedFrame) (written bool, err error) {
 		c.writeMu.Unlock()
 		return false, nil
 	}
-	if err := c.checkSendState(false); err != nil {
+	if err := c.checkSendState(answer); err != nil {
 		c.writeMu.Unlock()
 		frame.release()
 		return true, err
@@ -593,7 +601,7 @@ func (c *Conn) sendAndWait(ctx context.Context, env *Envelope) error {
 	if err != nil {
 		return err
 	}
-	if written, err := c.writeInline(frame); written {
+	if written, err := c.writeInline(frame, env.Type == MsgCallResult); written {
 		return err
 	}
 	result := c.writeResult()
@@ -2007,7 +2015,7 @@ const (
 
 // coalescable reports whether the writer may put frame in a coalesced write: an encoded frame no larger than a batch. Pings and frames that drain in chunks are written on their own.
 func coalescable(frame outboundFrame) bool {
-	return frame.frame != nil && frame.frame.fused == nil && frame.frame.buf.Len() <= writeBatchBytes
+	return frame.frame != nil && frame.frame.fused == nil && frame.frame.argsAt == 0 && frame.frame.buf.Len() <= writeBatchBytes
 }
 
 // writeLoop serializes outgoing messages to the socket. Encoded frames that are queued together leave in one write.
@@ -2118,18 +2126,22 @@ func (c *Conn) writeOne(frame outboundFrame) error {
 		return nil
 	}
 	if s := c.cell; s != nil {
-		data, route := frame.data, s.id
 		if frame.frame != nil {
-			data = frame.frame.payload()
-		} else if frame.ping {
+			return s.writeFrame(s.id, nil, frame.frame, frame.work)
+		}
+		route := s.id
+		if frame.ping {
 			route |= cellPing
 		}
-		return s.write(route, data, frame.work)
+		return s.write(route, frame.data, frame.work)
 	}
 	c.observeOutbound(frame)
 	if frame.frame != nil {
 		if frame.frame.fused != nil {
 			return c.writeFusedEvent(frame.frame, frame.work)
+		}
+		if frame.frame.argsAt != 0 {
+			return c.writeSplitFrame(frame.frame, frame.work)
 		}
 		return c.writeBytes(frame.frame.buf.Bytes(), frame.work)
 	}
@@ -2707,6 +2719,16 @@ func (c *Conn) noteLargeFrame(payload int) {
 func (c *Conn) writeBytes(frame []byte, countProgress bool) error {
 	c.noteLargeFrame(len(frame) - 4)
 	return c.writeChunks(frame, countProgress)
+}
+
+func (c *Conn) writeSplitFrame(f *encodedFrame, countProgress bool) error {
+	c.noteLargeFrame(int(f.payloadSize()))
+	b := f.buf.Bytes()
+	var progress *atomic.Uint64
+	if countProgress {
+		progress = &c.writeProgress
+	}
+	return writeFrameParts(c.conn, &c.writeBatch, nil, b[:f.argsAt], f.args, b[f.argsAt+len(argsPlaceholder):], progress)
 }
 
 func (c *Conn) writeChunks(data []byte, countProgress bool) error {

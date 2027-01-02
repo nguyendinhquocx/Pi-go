@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -33,6 +34,7 @@ type PiEntry struct {
 
 // PiConfig is the persisted <dataDir>/pi.json file (apps/p4/src/files.ts:66).
 type PiConfig struct {
+	PluginsOff             map[string]bool `json:"-"`
 	Port                   *int            `json:"port,omitempty"`
 	Host                   string          `json:"host,omitempty"`
 	AllowRemote            *bool           `json:"allowRemote,omitempty"`
@@ -121,63 +123,79 @@ func Pis() ([]PiEntry, error) {
 	return out, nil
 }
 
-// KeptPort returns the port kept in pi.json, or DefaultPort (8799) for the default Pi
-// and 0 (ephemeral) for other Pis. Compares real paths so symlinked HOME still matches
-// the default Pi (apps/p4/src/files.ts:48).
-func KeptPort(dataDir string) (port int, kept bool, err error) {
-	cfg, err := ReadConfig(dataDir)
+// PickedPort returns the port the Pi with dataDir picked at its first start
+// without a declared port (<dataDir>/port.json), or (nil, nil) if absent.
+func PickedPort(dataDir string) (*int, error) {
+	path := pickedPortFile(dataDir)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	return parseStoredPort(path, m["port"])
+}
+
+func parseStoredPort(path string, raw json.RawMessage) (*int, error) {
+	var f float64
+	if err := json.Unmarshal(raw, &f); err != nil || f < 1 || f > 65535 || math.Trunc(f) != f {
+		return nil, fmt.Errorf("%s: \"port\" must be a port number", path)
+	}
+	p := int(f)
+	return &p, nil
+}
+
+// KeepPickedPort persists a machine-selected port to <dataDir>/port.json with
+// 0600 permissions, leaving <dataDir>/pi.json untouched.
+func KeepPickedPort(dataDir string, port int) error {
+	path := pickedPortFile(dataDir)
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("%s: \"port\" must be a port number", path)
+	}
+	b, err := json.MarshalIndent(struct {
+		Port int `json:"port"`
+	}{Port: port}, "", "\t")
+	if err != nil {
+		return err
+	}
+	return WritePrivate(path, string(b))
+}
+
+// UndeclaredPort returns the port a Pi with dataDir listens on when nothing
+// declares one: its picked port from <dataDir>/port.json, else DefaultPort (8799)
+// for the default Pi and 0 (ephemeral, then kept) for others. Compares real paths
+// so a symlinked HOME still matches the default Pi.
+func UndeclaredPort(dataDir string) (port int, picked bool, err error) {
+	p, err := PickedPort(dataDir)
 	if err != nil {
 		return 0, false, err
 	}
-	if cfg != nil && cfg.Port != nil {
-		return *cfg.Port, true, nil
+	if p != nil {
+		return *p, true, nil
 	}
 	defaultRaw, err := DataDirOf(PiChoice{})
 	if err != nil {
 		return 0, false, err
 	}
-	defaultDir, err := filepath.EvalSymlinks(defaultRaw)
-	if err != nil {
-		defaultDir = defaultRaw
-	}
-	if dataDir == defaultDir {
+	if realPathOrBestEffort(dataDir) == realPathOrBestEffort(defaultRaw) {
 		return DefaultPort, false, nil
 	}
 	return 0, false, nil
 }
 
-// KeepPort persists port to <dataDir>/pi.json with 0600 permissions while preserving
-// existing configuration fields such as host, allowRemote, lane, and transport (apps/p4/src/files.ts:56).
-func KeepPort(dataDir string, port int) error {
-	cfg, err := ReadConfig(dataDir)
-	if err != nil {
-		return err
+func realPathOrBestEffort(p string) string {
+	if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		return resolved
 	}
-	if cfg == nil {
-		cfg = &PiConfig{}
-	}
-	p := port
-	cfg.Port = &p
-	b, err := json.MarshalIndent(cfg, "", "\t")
-	if err != nil {
-		return err
-	}
-	return WritePrivate(configFile(dataDir), string(b))
+	return filepath.Clean(p)
 }
 
-// KeepConfig creates an empty <dataDir>/pi.json if none exists yet (apps/p4/src/files.ts:61).
-func KeepConfig(dataDir string) error {
-	cfg, err := ReadConfig(dataDir)
-	if err != nil {
-		return err
-	}
-	if cfg == nil {
-		return WritePrivate(configFile(dataDir), "{}")
-	}
-	return nil
-}
-
-// ReadConfig reads and validates <dataDir>/pi.json, returning nil if missing (apps/p4/src/files.ts:66).
+// ReadConfig reads and validates <dataDir>/pi.json, returning nil if missing.
 func ReadConfig(dataDir string) (*PiConfig, error) {
 	path := configFile(dataDir)
 	raw, err := os.ReadFile(path)
@@ -192,17 +210,33 @@ func ReadConfig(dataDir string) (*PiConfig, error) {
 		return nil, err
 	}
 	cfg := &PiConfig{}
+	if plugins := m["plugins"]; plugins != nil {
+		// Pi Roam src/plugin-switches.ts: an entry in both lists says nothing.
+		// Invalid entries don't turn off other plugins or invalidate unrelated settings.
+		var lists struct{ Off, On []any }
+		if json.Unmarshal(plugins, &lists) == nil && len(lists.Off) > 0 {
+			cfg.PluginsOff = make(map[string]bool, len(lists.Off))
+			for _, item := range lists.Off {
+				if name, ok := item.(string); ok && name != "" {
+					cfg.PluginsOff[name] = true
+				}
+			}
+			for _, item := range lists.On {
+				if name, ok := item.(string); ok {
+					delete(cfg.PluginsOff, name)
+				}
+			}
+			for _, name := range []string{"backup", "sign-in", "chrome", "things", "host-bridge", "control", "runner"} {
+				delete(cfg.PluginsOff, "pi."+name)
+				delete(cfg.PluginsOff, "@pig-roam/"+name)
+			}
+		}
+	}
 	if rawPort, hasPort := m["port"]; hasPort {
-		var val any
-		if err := json.Unmarshal(rawPort, &val); err != nil {
-			return nil, fmt.Errorf("%s: \"port\" must be a port number", path)
+		cfg.Port, err = parseStoredPort(path, rawPort)
+		if err != nil {
+			return nil, err
 		}
-		f, ok := val.(float64)
-		if !ok || f != float64(int(f)) || f <= 0 || f > 65535 {
-			return nil, fmt.Errorf("%s: \"port\" must be a port number", path)
-		}
-		p := int(f)
-		cfg.Port = &p
 	}
 	if rawHost, hasHost := m["host"]; hasHost && string(rawHost) != "null" {
 		var h string
@@ -251,6 +285,10 @@ func ReadConfig(dataDir string) (*PiConfig, error) {
 
 func configFile(dataDir string) string {
 	return filepath.Join(dataDir, "pi.json")
+}
+
+func pickedPortFile(dataDir string) string {
+	return filepath.Join(dataDir, "port.json")
 }
 
 // OpenDataDir creates path (mode 0700), resolves its real path, validates ownership/parent/socket

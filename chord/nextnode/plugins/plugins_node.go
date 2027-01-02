@@ -1,10 +1,11 @@
 package plugins
 
 import (
+	"archive/zip"
 	"bufio"
 	"context"
 	"crypto/sha256"
-	"embed"
+	_ "embed"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -40,8 +41,26 @@ import (
 // The vendored Pi sources (node/pi, with node/manifest.json) and the driver (node/host.mjs) are embedded and extracted once
 // per content hash.
 
-//go:embed all:node
-var nodeFiles embed.FS
+//go:generate go run ../../../automation/gen/pack-chord-node.go
+//go:embed node.zip
+var nodeArchive string
+
+// Do not parse the ZIP directory until a host actually needs the Node runtime.
+var openNodeArchive = sync.OnceValues(func() (*zip.Reader, error) {
+	return zip.NewReader(strings.NewReader(nodeArchive), int64(len(nodeArchive)))
+})
+
+type nodeArchiveFS struct{}
+
+var nodeFiles nodeArchiveFS
+
+func (nodeArchiveFS) Open(name string) (fs.File, error) {
+	archive, err := openNodeArchive()
+	if err != nil {
+		return nil, err
+	}
+	return archive.Open(name)
+}
 
 // minimumNode is the first Node that strips TypeScript types by default: Pi's `packages/chord` `engines.node`.
 const minimumNode = "v22.19.0"
@@ -87,6 +106,10 @@ const (
 // then `node` on PATH, then the install locations of version managers and installers (see discoverNode for the order and
 // the list), the first that is Node 22.19.0 or newer.
 type NodeOptions struct {
+	// CoreModule optionally supplies a createCoreFacet factory for the embedding app.
+	// CoreRead is its synchronous, read-only callback; it must never wait on Node.
+	CoreModule string
+	CoreRead   func(ctx context.Context, args delta.JsonValue) (delta.JsonValue, error)
 	// ExecArgv are Node's own flags for the subprocess (`--max-old-space-size=...`), after the one this component passes
 	// (`--disable-warning=ExperimentalWarning`).
 	ExecArgv []string
@@ -117,6 +140,9 @@ type NodeOptions struct {
 	// closes them one by one, each step bounded by `closeTimeout`, and the app's store closes after it. Close then waits one
 	// closeTimeout (RuntimeLoad.CloseTimeout or 30 s) plus this grace for the exit, not one per object.
 	StopGrace *time.Duration
+	// StopOnLoadAbort bounds cancellation of an initial Load by StopGrace when
+	// a blocked JavaScript event loop cannot process the abort request.
+	StopOnLoadAbort bool
 	// KeepWarm makes the PluginRuntime start a spare process in the background each time a Load has taken its process, so
 	// the next Load finds one up (PluginRuntime.Warm). Close ends it.
 	KeepWarm bool
@@ -382,7 +408,7 @@ func writeNodeTree(root, hash string, wanted func(relative string) bool, write f
 		if !wanted(relative) {
 			return nil
 		}
-		content, err := nodeFiles.ReadFile(path)
+		content, err := fs.ReadFile(nodeFiles, path)
 		if err != nil {
 			return err
 		}

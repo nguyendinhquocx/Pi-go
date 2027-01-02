@@ -15,6 +15,7 @@ import (
 	"github.com/Pi-in-Go/PiG/internal/jsstring/localecompare"
 	"github.com/Pi-in-Go/PiG/internal/nodepath"
 	"github.com/Pi-in-Go/PiG/internal/nodespawn"
+	"github.com/Pi-in-Go/PiG/internal/sortx"
 	"github.com/Pi-in-Go/PiG/tui/widthx"
 )
 
@@ -503,19 +504,19 @@ func (p *CombinedProvider) fdFileSuggestionsCtx(ctx context.Context, rawQuery st
 		fdSearchEntry
 		score int
 	}
-	scoredEntries := make([]scoredEntry, 0, len(entries))
+	scored := make([]scoredEntry, 0, len(entries))
 	for _, entry := range entries {
 		score := 1
 		if fdQuery != "" {
 			score = scoreEntry(entry.path, fdQuery, entry.isDirectory)
 		}
 		if score > 0 {
-			scoredEntries = append(scoredEntries, scoredEntry{fdSearchEntry: entry, score: score})
+			scored = append(scored, scoredEntry{fdSearchEntry: entry, score: score})
 		}
 	}
 
 	pathCollator := localecompare.NewCollator()
-	slices.SortFunc(scoredEntries, func(a, b scoredEntry) int {
+	sortx.Func(scored, func(a, b scoredEntry) int {
 		if a.score != b.score {
 			return b.score - a.score
 		}
@@ -527,12 +528,12 @@ func (p *CombinedProvider) fdFileSuggestionsCtx(ctx context.Context, rawQuery st
 		}
 		return pathCollator.CompareString(a.path, b.path)
 	})
-	if len(scoredEntries) > 20 {
-		scoredEntries = scoredEntries[:20]
+	if len(scored) > 20 {
+		scored = scored[:20]
 	}
 
-	items := make([]AutocompleteItem, 0, len(scoredEntries))
-	for _, entry := range scoredEntries {
+	items := make([]AutocompleteItem, 0, len(scored))
+	for _, entry := range scored {
 		pathWithoutSlash := entry.path
 		if entry.isDirectory {
 			pathWithoutSlash = strings.TrimSuffix(pathWithoutSlash, "/")
@@ -719,8 +720,7 @@ func (p *CombinedProvider) readdirFileSuggestionsWithPrefix(rawQuery string, isA
 	// Directories first, then alphabetical. Mirrors upstream sort
 	// (autocomplete.ts:607-614).
 	autocompleteCollator := localecompare.NewCollator()
-	//perf:ok interactive directory listing sort on user autocomplete trigger
-	slices.SortFunc(items, func(a, b AutocompleteItem) int {
+	sortx.Func(items, func(a, b AutocompleteItem) int {
 		aDir := strings.HasSuffix(a.Label, "/")
 		bDir := strings.HasSuffix(b.Label, "/")
 		if aDir && !bDir {

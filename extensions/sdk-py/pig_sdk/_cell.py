@@ -162,6 +162,10 @@ class Member:
         with _registry:
             if self.cell.members.pop(self.stream, None) is None:
                 return
+            if not any(m.group == self.group for m in self.cell.members.values()):
+                for i, (group, ref, _) in enumerate(self.cell.event_args):
+                    if group == self.group:
+                        self.cell.event_args[i] = (group, ref, None)
         self.finish(failure, discard=not remote)
         if not remote:
             try:
@@ -179,6 +183,32 @@ class _Cell:
         self.members: dict[int, Member] = {}
         self.through = 0
         self.ahead: set[int] = set()
+        # Host-reserved physical slots. Keep the generation after release so
+        # that a delayed request cannot resurrect a retired session's data.
+        self.event_args: list[tuple[int, int, Any]] = [(0, 0, None)] * 8
+
+    def store_event_args(self, member: Member, ref: int, value: Any) -> None:
+        i = (member.group ^ ref) % 8
+        with _registry:
+            if self.members.get(member.stream) is member and ref > self.event_args[i][1]:
+                self.event_args[i] = (member.group, ref, value)
+
+    def load_event_args(self, group: int, ref: int, drop: bool) -> Any:
+        i = (group ^ ref) % 8
+        with _registry:
+            owner, generation, value = self.event_args[i]
+            if owner != group or generation != ref or value is None:
+                raise RuntimeError(f"missing event args_ref {ref}")
+            if drop:
+                self.event_args[i] = (group, ref, None)
+            return value
+
+    def release_event_args(self, group: int, ref: int) -> None:
+        i = (group ^ ref) % 8
+        with _registry:
+            owner, generation, _ = self.event_args[i]
+            if ref > generation or (ref == generation and owner == group):
+                self.event_args[i] = (group, ref, None)
 
     def claim(self, stream: int) -> bool:
         # Out-of-order dials and EOF before admission both consume a route.
@@ -232,6 +262,7 @@ class _Cell:
             with _registry:
                 del _cells[self.address]
                 members, self.members = self.members, {}
+                self.event_args = [(0, 0, None)] * 8
             for member in members.values():
                 member.finish(failure)
 
@@ -281,15 +312,16 @@ class _Cell:
             else:
                 if not member.enqueue(env, len(body)):
                     member.close(failure="packed cell member backlog overflow")
-        except (ValueError, TypeError, KeyError):
-            # A bad body does not destroy framing for unrelated members.
+        except (ValueError, TypeError, KeyError) as exc:
+            # Keep the rejection cause for a member still registering or awaiting a host call. Framing remains intact for other groups.
+            failure = str(exc)
             if kind == _BROADCAST:
                 with _registry:
                     rejected = [m for m in self.members.values() if m.group == stream]
                 for target in rejected:
-                    target.close()
+                    target.close(failure=failure)
             else:
-                member.close()
+                member.close(failure=failure)
 
     def publish(self, group: int, env: dict[str, Any], wire_size: int = 0) -> None:
         notify = env["notify"]
@@ -302,9 +334,10 @@ class _Cell:
         uses = [0] * len(pages)
         for recipient in recipients:
             page = recipient.get("page", 0) if isinstance(recipient, dict) else None
-            if (type(page) is not int or not 0 <= page <= len(pages) or type(recipient["stream"]) is not int
-                    or (page and not isinstance(pages[page - 1], dict))):
+            if type(page) is not int or type(recipient["stream"]) is not int:
                 raise ValueError("invalid cell state recipient")
+            if not 0 <= page <= len(pages) or (page and not isinstance(pages[page - 1], dict)):
+                raise ValueError("invalid cell state page")
             if page:
                 uses[page - 1] += 1
         per_member = wire_size // max(1, len(recipients))
