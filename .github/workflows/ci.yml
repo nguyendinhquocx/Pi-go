@@ -492,7 +492,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ startsWith(matrix.shard, 'impact-') && '0' || '1' }}
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: .go-version
@@ -525,30 +524,6 @@ jobs:
           ./bin/pig --version
           go test ./ai ./internal/codingagent/tools ./internal/nativeplatform ./tui
 
-  windows-impact:
-    name: Windows / ${{ matrix.shard }}
-    needs: [changes, preflight, preflight-platforms]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.windows-impact != '[]' && ((needs.preflight.result == 'success' && needs.preflight-platforms.result == 'success') || (needs.changes.outputs.os-parallel == 'true' && needs.preflight.result != 'skipped' && needs.preflight-platforms.result != 'skipped')) }}
-    runs-on: windows-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.changes.outputs.windows-impact) }}
-    steps: *windows-steps
-
-  macos-impact:
-    name: macOS / ${{ matrix.shard }}
-    needs: [changes, preflight, preflight-platforms]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.product == 'true' && needs.changes.outputs.skip-unchanged != 'true' && needs.changes.outputs.impact-full == 'false' && needs.changes.outputs.macos-impact != '[]' && ((needs.preflight.result == 'success' && needs.preflight-platforms.result == 'success') || (needs.changes.outputs.os-parallel == 'true' && needs.preflight.result != 'skipped' && needs.preflight-platforms.result != 'skipped')) }}
-    runs-on: macos-15
-    timeout-minutes: 30
-    env: *macos-env
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.changes.outputs.macos-impact) }}
-    steps: *macos-steps
   android:
     name: Android build
     needs: [changes]
